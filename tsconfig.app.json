@@ -13,5 +13,5 @@
 		"erasableSyntaxOnly": true
 	},
 	"include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
-	"exclude": ["src/engines/typst/typst.worker.ts"]
+	"exclude": ["src/engines/typst/typst.worker.ts", "src/provisioning/**"]
 }

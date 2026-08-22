@@ -1,14 +1,30 @@
 {
+	"publisher": {
+		"uniqueName": "typstdocstudio",
+		"friendlyName": "Typst Doc Studio",
+		"prefix": "tds",
+		"optionValuePrefix": 72710
+	},
+	"solution": {
+		"uniqueName": "TypstDocStudio",
+		"friendlyName": "Typst Doc Studio",
+		"version": "1.0.0.0"
+	},
+	"dataverse": {
+		"logicalNamePrefix": "tds"
+	},
 	"gitlabInstances": [
 		{
 			"name": "gitlab.com",
 			"origin": "https://gitlab.com",
-			"host": "gitlab.com"
+			"host": "gitlab.com",
+			"connectionName": "GitLab.com"
 		},
 		{
 			"name": "work",
 			"origin": "https://gitlab.example.com",
-			"host": "gitlab.example.com"
+			"host": "gitlab.example.com",
+			"connectionName": "GitLab work"
 		}
 	]
 }

@@ -58,7 +58,24 @@ Open the Vite URL. The bundled `workspace/` sample loads immediately. Typst prev
 corepack pnpm check
 corepack pnpm build
 corepack pnpm check:bundle
+corepack pnpm provision   # writes deploy/SCHEMA.md + SECURITY_ROLES.md
 ```
+
+### Power Apps Code App (hosted)
+
+`pnpm dev` and GitLab Pages stay standalone: hash router, `VITE_BASE`, no Power Apps Vite plugin.
+
+To package for Code Apps (needs PAC auth + `power.config.json`):
+
+```bash
+cp power.config.example.json power.config.json   # or: pnpm power:init
+pnpm power:run     # POWER_APPS=1 — plugin sets base ./ and prints the play URL
+pnpm power:push    # POWER_APPS=1 pnpm build && pa app push
+```
+
+Do not set `POWER_APPS=1` on the Pages job. The plugin throws if `power.config.json` is missing and would override the Pages subdirectory base.
+
+Hosted recents use a user-owned Dataverse table (`tds_workspacerecent`). Until `pa app add data-source --connector dataverse --table tds_workspacerecent` generates `src/generated/services/WorkspaceRecentService.ts`, the hosted list is empty and the connect dialog opens. Dirty drafts stay in this browser’s `localStorage`.
 
 ## Who it is for
 
@@ -114,7 +131,7 @@ Unpublished Markdown and Typst-rule edits are stored in `localStorage` in this b
 
 The current app is a working local/Pages editor. Access-controlled GitLab still fails in the browser when the instance does not send CORS headers. The plan to host this UI as a Power Platform Code App (per-user GitLab connector + Dataverse recents, Typst still in-browser, **several GitLab instances**) is in [`docs/usable-code-app-plan.md`](./docs/usable-code-app-plan.md).
 
-Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md). Connector definition: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/).
+Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md). Connector definition: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/). Code App packaging: copy `power.config.example.json` → `power.config.json` (or `pnpm power:init`), then `pnpm power:run` / `pnpm power:push`. Dataverse recents schema: [`deploy/SCHEMA.md`](./deploy/SCHEMA.md). Maker notes: [`deploy/README.md`](./deploy/README.md).
 
 ## Related tools
 

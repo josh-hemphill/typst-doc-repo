@@ -1,4 +1,5 @@
 import {
+	mdiAccountOutline,
 	mdiAlertCircleOutline,
 	mdiCheckCircleOutline,
 	mdiClose,
@@ -19,6 +20,7 @@ import {
 } from '@mdi/js';
 
 export const appIconAliases = {
+	accountOutline: mdiAccountOutline,
 	alertCircleOutline: mdiAlertCircleOutline,
 	checkCircleOutline: mdiCheckCircleOutline,
 	close: mdiClose,

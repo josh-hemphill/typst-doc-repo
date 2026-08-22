@@ -1,26 +1,32 @@
 <script setup lang="ts">
+import type { WorkspaceMenuEntry } from '@/domain/workspace-recent.ts';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useDisplay } from 'vuetify';
+import { createWorkspaceRecentsPort } from '@/adapters/dataverse-recents.ts';
 import AppToast from '@/components/AppToast.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import ConnectRepoDialog from '@/components/ConnectRepoDialog.vue';
 import WorkspaceFileTree from '@/components/workspace/WorkspaceFileTree.vue';
 import { useToast } from '@/composables/use-toast';
 import { appConfig } from '@/config/app.config.ts';
-import { cachedWorkspaceSubtitle, workspaceCacheKey } from '@/domain/workspace-cache.ts';
+import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import {
 	buildShareUrl,
 	parseWorkspaceQuery,
 	workspaceShareQuery,
 } from '@/domain/workspace-link.ts';
+import { chooseWorkspaceBoot, resolveDataverseNaming } from '@/domain/workspace-recent.ts';
 import { useTypstEngine } from '@/engines/typst/typst-client';
+import { WorkspaceRecentService } from '@/generated/services/WorkspaceRecentService.ts';
+import { useRuntimeStore } from '@/stores/runtime';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 const { mdAndUp } = useDisplay();
 const route = useRoute();
 const router = useRouter();
 const workspace = useWorkspaceStore();
+const runtime = useRuntimeStore();
 const toast = useToast();
 const { status, lastError, compile, compileMode } = useTypstEngine();
 const drawerOpen = ref(false);
@@ -39,6 +45,8 @@ function workspaceIcon(kind: 'sample' | 'github' | 'gitlab'): string {
 	}
 	return '$fileDocumentOutline';
 }
+
+const workspacesLabel = computed(() => runtime.isHosted ? 'Repos you have opened' : 'In this browser');
 
 const typstChip = computed(() => {
 	if (status.value === 'ready') {
@@ -60,20 +68,41 @@ const typstChip = computed(() => {
 
 onMounted(async() => {
 	window.addEventListener('beforeunload', persistOnLeave);
-	const incoming = parseWorkspaceQuery(route.query);
-	if (incoming) {
-		try {
-			await workspace.openWorkspaceLink(incoming);
+	const host = await runtime.ensureResolved();
+	if (host.kind === 'hosted') {
+		const naming = resolveDataverseNaming(import.meta.env);
+		await workspace.enableHostedRecents(createWorkspaceRecentsPort({
+			hosted: true,
+			client: WorkspaceRecentService,
+			prefix: naming.prefix,
+			optionValuePrefix: naming.optionValuePrefix,
+		}));
+	}
+	const choice = chooseWorkspaceBoot({
+		hosted: host.kind === 'hosted',
+		link: parseWorkspaceQuery(route.query),
+		recents: workspace.hostedRecents,
+		cached: workspace.cachedWorkspaces,
+	});
+	try {
+		if (choice.kind === 'link') {
+			await workspace.openWorkspaceLink(choice.link);
 		}
-		catch {
+		else if (choice.kind === 'recent') {
+			await workspace.openRecent(choice.recent);
+		}
+		else if (choice.kind === 'cached') {
+			await workspace.openCachedWorkspace(choice.cached);
+		}
+		else if (choice.kind === 'sample') {
+			await workspace.loadSample();
+		}
+		else {
 			connectOpen.value = true;
 		}
 	}
-	else if (workspace.cachedWorkspaces[0]) {
-		await workspace.openCachedWorkspace(workspace.cachedWorkspaces[0]);
-	}
-	else {
-		await workspace.loadSample();
+	catch {
+		connectOpen.value = true;
 	}
 	bootReady.value = true;
 	syncShareQuery();
@@ -97,13 +126,9 @@ function syncShareQuery(): void {
 	void router.replace({ query: workspaceShareQuery(workspace.shareLink) });
 }
 
-async function openCached(index: number): Promise<void> {
-	const entry = workspace.cachedWorkspaces[index];
-	if (!entry) {
-		return;
-	}
+async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 	try {
-		await workspace.openCachedWorkspace(entry);
+		await workspace.openMenuEntry(entry);
 		toast.success(`Opened ${entry.title}.`);
 	}
 	catch(error) {
@@ -216,6 +241,15 @@ async function exportPdf(): Promise<void> {
 			>
 				{{ typstChip.text }}
 			</v-chip>
+			<v-chip
+				v-if="runtime.isHosted && runtime.host.userName"
+				class="mr-2"
+				size="small"
+				variant="tonal"
+				prepend-icon="$accountOutline"
+			>
+				{{ runtime.host.userName }}
+			</v-chip>
 			<v-menu>
 				<template #activator="{ props: menuProps }">
 					<v-btn
@@ -227,19 +261,19 @@ async function exportPdf(): Promise<void> {
 					</v-btn>
 				</template>
 				<v-list min-width="280">
-					<v-list-subheader>In this browser</v-list-subheader>
+					<v-list-subheader>{{ workspacesLabel }}</v-list-subheader>
 					<v-list-item
-						v-for="(entry, index) in workspace.cachedWorkspaces"
-						:key="workspaceCacheKey(entry.source)"
+						v-for="entry in workspace.menuEntries"
+						:key="entry.key"
 						:title="entry.title"
-						:subtitle="cachedWorkspaceSubtitle(entry)"
-						:active="workspaceCacheKey(entry.source) === workspaceCacheKey(workspace.source)"
-						:prepend-icon="workspaceIcon(entry.source.kind)"
-						@click="openCached(index)"
+						:subtitle="entry.subtitle"
+						:active="entry.key === workspaceCacheKey(workspace.source)"
+						:prepend-icon="workspaceIcon(entry.kind)"
+						@click="openMenu(entry)"
 					/>
 					<v-list-item
-						v-if="workspace.cachedWorkspaces.length === 0"
-						title="No local workspaces yet"
+						v-if="workspace.menuEntries.length === 0"
+						:title="runtime.isHosted ? 'No repos yet' : 'No local workspaces yet'"
 						subtitle="Open a repo link to start one"
 						disabled
 					/>

@@ -49,6 +49,14 @@ function onRawInput(value: string): void {
 		>
 			{{ workspace.cacheWarning }}
 		</v-alert>
+		<v-alert
+			v-if="workspace.recentsError"
+			class="mb-4"
+			type="warning"
+			variant="tonal"
+		>
+			{{ workspace.recentsError }}
+		</v-alert>
 		<v-row
 			dense
 			:class="{ 'workspace-split': mdAndUp }"

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createStandaloneRuntime, resolveRuntimeHost } from './runtime-config.ts';
+import { createStandaloneRuntime, importPowerAppsApp, isLikelyCodeAppHost, resolveRuntimeHost } from './runtime-config.ts';
 
 describe('resolveRuntimeHost', () => {
 	it('returns standalone when the Power Apps module is missing', async() => {
@@ -50,5 +50,19 @@ describe('resolveRuntimeHost', () => {
 		await vi.advanceTimersByTimeAsync(25);
 		await expect(pending).resolves.toEqual(createStandaloneRuntime());
 		vi.useRealTimers();
+	});
+});
+
+describe('isLikelyCodeAppHost', () => {
+	it('matches Power Apps hostnames and the explicit Vite flag', () => {
+		expect(isLikelyCodeAppHost('localhost')).toBe(false);
+		expect(isLikelyCodeAppHost('apps.powerapps.com')).toBe(true);
+		expect(isLikelyCodeAppHost('contoso.crm.dynamics.com')).toBe(true);
+		expect(isLikelyCodeAppHost('localhost', { VITE_POWER_APPS_HOST: '1' })).toBe(true);
+		expect(isLikelyCodeAppHost('notpowerapps.com')).toBe(false);
+	});
+
+	it('skips the Power Apps SDK import on localhost', async() => {
+		await expect(importPowerAppsApp('localhost')).resolves.toEqual({});
 	});
 });

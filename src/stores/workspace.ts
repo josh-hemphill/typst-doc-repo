@@ -1,3 +1,4 @@
+import type { WorkspaceRecentsPort } from '@/adapters/dataverse-recents.ts';
 import type { TypstRuleProgram } from '@/domain/typst-rule-program.ts';
 import type { CachedWorkspace } from '@/domain/workspace-cache.ts';
 import type { WorkspaceLink } from '@/domain/workspace-link.ts';
@@ -8,8 +9,10 @@ import type {
 	WorkspaceFile,
 	WorkspaceSource,
 } from '@/domain/workspace-model.ts';
+import type { WorkspaceMenuEntry, WorkspaceRecentRecord } from '@/domain/workspace-recent.ts';
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { createNoopRecentsPort } from '@/adapters/dataverse-recents.ts';
 import { createGithubApi } from '@/adapters/github-api.ts';
 import { loadGithubWorkspace } from '@/adapters/github-workspace.ts';
 import { createGitlabApi } from '@/adapters/gitlab-api.ts';
@@ -39,8 +42,13 @@ import {
 	upsertCachedWorkspace,
 	workspaceCacheKey,
 } from '@/domain/workspace-cache.ts';
-import { describeWorkspaceSource, toRemoteWorkspaceSource } from '@/domain/workspace-link.ts';
+import { describeWorkspaceSource, toRemoteWorkspaceSource, workspaceSourceKey } from '@/domain/workspace-link.ts';
 import { getWorkspaceFileKind, normalizeGitlabOrigin } from '@/domain/workspace-model.ts';
+import {
+	buildWorkspaceMenu,
+	preferredRecentFile,
+	workspaceRecentFromSource,
+} from '@/domain/workspace-recent.ts';
 
 const GITHUB_TOKEN_KEY = 'typst-doc-studio.github-token';
 const GITHUB_REF_KEY = 'typst-doc-studio.github-ref';
@@ -64,11 +72,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	));
 	const saving = ref(false);
 	const cachedWorkspaces = ref<CachedWorkspace[]>(parseWorkspaceCache(localStorage.getItem(CACHE_KEY)));
+	const hostedRecents = ref<WorkspaceRecentRecord[]>([]);
+	const recentsHosted = ref(false);
+	const recentsError = ref<string | null>(null);
 	const markdownDir = ref('docs');
 	const rulesBlocksPath = ref('typst/rules.blocks.json');
 	const rulesTypstPath = ref('typst/rules.typ');
 	const entryMarkdown = ref('docs/getting-started.md');
 	let persistTimer: ReturnType<typeof setTimeout> | null = null;
+	let recentsPort: WorkspaceRecentsPort = createNoopRecentsPort();
 	let openGeneration = 0;
 
 	function beginOpen(): number {
@@ -102,6 +114,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			file: activePath.value ?? undefined,
 		};
 	});
+
+	const menuEntries = computed((): WorkspaceMenuEntry[] => buildWorkspaceMenu({
+		hosted: recentsHosted.value,
+		recents: hostedRecents.value,
+		cached: cachedWorkspaces.value,
+	}));
 
 	const ruleProgram = computed((): TypstRuleProgram => {
 		const raw = files.value[rulesBlocksPath.value]?.content;
@@ -269,6 +287,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		loadError.value = null;
 		rememberRemote(loaded.source);
 		persistLocalWorkspace();
+		queueHostedRecentSync();
 	}
 
 	async function loadSample(): Promise<void> {
@@ -351,6 +370,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			const detail = error instanceof Error ? error.message : String(error);
 			if (cached) {
 				loadError.value = `${detail} Showing your local copy; Save when the host is reachable.`;
+				queueHostedRecentSync();
 				return;
 			}
 			loadError.value = detail;
@@ -384,6 +404,78 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			return;
 		}
 		await openWorkspaceLink({ source: cached.source });
+	}
+
+	async function openMenuEntry(entry: WorkspaceMenuEntry, token?: string): Promise<void> {
+		if (entry.source.kind === 'sample') {
+			await loadSample();
+			return;
+		}
+		await openWorkspaceLink({
+			source: entry.source,
+			file: fileForRemoteOpen(entry.source, entry.lastFilePath),
+		}, token);
+	}
+
+	async function openRecent(recent: WorkspaceRecentRecord, token?: string): Promise<void> {
+		await openWorkspaceLink({
+			source: recent.source,
+			file: fileForRemoteOpen(recent.source, recent.lastFilePath),
+		}, token);
+	}
+
+	function fileForRemoteOpen(
+		source: Extract<WorkspaceSource, { kind: 'github' } | { kind: 'gitlab' }>,
+		fallback?: string,
+	): string | undefined {
+		const cached = findCachedWorkspace(cachedWorkspaces.value, source);
+		if (cached?.activePath) {
+			return undefined;
+		}
+		return preferredRecentFile({ fallback });
+	}
+
+	async function enableHostedRecents(port: WorkspaceRecentsPort): Promise<void> {
+		recentsHosted.value = true;
+		recentsPort = port;
+		try {
+			hostedRecents.value = await port.list();
+			recentsError.value = null;
+		}
+		catch(error) {
+			hostedRecents.value = [];
+			recentsError.value = error instanceof Error ? error.message : String(error);
+		}
+	}
+
+	function queueHostedRecentSync(): void {
+		void syncHostedRecent();
+	}
+
+	async function syncHostedRecent(): Promise<void> {
+		if (!recentsHosted.value) {
+			return;
+		}
+		const remote = toRemoteWorkspaceSource(source.value);
+		if (!remote) {
+			return;
+		}
+		try {
+			const saved = await recentsPort.upsert(workspaceRecentFromSource({
+				source: remote,
+				title: title.value,
+				lastFilePath: activePath.value,
+			}));
+			const key = workspaceSourceKey(remote);
+			hostedRecents.value = [
+				saved,
+				...hostedRecents.value.filter((item) => workspaceSourceKey(item.source) !== key),
+			];
+			recentsError.value = null;
+		}
+		catch(error) {
+			recentsError.value = error instanceof Error ? error.message : String(error);
+		}
 	}
 
 	function selectFile(path: string): void {
@@ -504,12 +596,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		activeKind,
 		loadError,
 		cacheWarning,
+		recentsError,
 		loading,
 		saving,
 		githubToken,
 		gitlabToken,
 		gitlabTokenFor,
 		cachedWorkspaces,
+		hostedRecents,
+		menuEntries,
 		sourceLabel,
 		shareLink,
 		isDirty,
@@ -524,6 +619,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		loadGitlab,
 		openWorkspaceLink,
 		openCachedWorkspace,
+		openMenuEntry,
+		openRecent,
+		enableHostedRecents,
 		selectFile,
 		updateFile,
 		updateRuleProgram,

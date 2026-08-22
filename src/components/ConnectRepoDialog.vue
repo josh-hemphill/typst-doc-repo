@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { WorkspaceLink } from '@/domain/workspace-link.ts';
+import type { WorkspaceMenuEntry } from '@/domain/workspace-recent.ts';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from '@/composables/use-toast';
-import { cachedWorkspaceSubtitle, workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import {
 	buildShareUrl,
 	describeWorkspaceSource,
@@ -11,12 +11,14 @@ import {
 	parseWorkspaceQuery,
 } from '@/domain/workspace-link.ts';
 import { DEFAULT_GITLAB_ORIGIN, DEFAULT_WORKSPACE_REF } from '@/domain/workspace-model.ts';
+import { useRuntimeStore } from '@/stores/runtime';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 type RemoteProvider = 'github' | 'gitlab';
 
 const open = defineModel<boolean>({ default: false });
 const workspace = useWorkspaceStore();
+const runtime = useRuntimeStore();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
@@ -37,6 +39,7 @@ const form = reactive({
 	gitlabToken: workspace.gitlabToken,
 });
 const connecting = ref(false);
+const recentsLabel = computed(() => runtime.isHosted ? 'Repos you have opened' : 'In this browser');
 
 function workspaceIcon(kind: 'sample' | 'github' | 'gitlab'): string {
 	if (kind === 'gitlab') {
@@ -147,14 +150,10 @@ async function connect(): Promise<void> {
 	}
 }
 
-async function openCached(index: number): Promise<void> {
-	const entry = workspace.cachedWorkspaces[index];
-	if (!entry) {
-		return;
-	}
+async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 	connecting.value = true;
 	try {
-		await workspace.openCachedWorkspace(entry);
+		await workspace.openMenuEntry(entry);
 		toast.success(`Opened ${entry.title}.`);
 		open.value = false;
 	}
@@ -285,30 +284,31 @@ async function copyStudioLink(): Promise<void> {
 					autocomplete="off"
 				/>
 				<nav
-					v-if="workspace.cachedWorkspaces.length > 0"
+					v-if="workspace.menuEntries.length > 0"
 					class="mt-6"
-					aria-label="Local workspaces"
+					:aria-label="recentsLabel"
 				>
 					<div class="text-subtitle-2 mb-2">
-						In this browser
+						{{ recentsLabel }}
 					</div>
 					<v-list
 						density="compact"
 						border
 					>
 						<v-list-item
-							v-for="(entry, index) in workspace.cachedWorkspaces"
-							:key="workspaceCacheKey(entry.source)"
+							v-for="entry in workspace.menuEntries"
+							:key="entry.key"
 							:title="entry.title"
-							:subtitle="cachedWorkspaceSubtitle(entry)"
-							:prepend-icon="workspaceIcon(entry.source.kind)"
-							@click="openCached(index)"
+							:subtitle="entry.subtitle"
+							:prepend-icon="workspaceIcon(entry.kind)"
+							@click="openMenu(entry)"
 						/>
 					</v-list>
 				</nav>
 			</v-card-text>
 			<v-card-actions class="flex-wrap ga-2 pa-4">
 				<v-btn
+					v-if="!runtime.isHosted"
 					variant="text"
 					@click="useSample"
 				>

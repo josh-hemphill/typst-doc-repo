@@ -1,4 +1,12 @@
 export const HOST_CONTEXT_TIMEOUT_MS = 1_500;
+export const CODE_APP_HOST_HINTS = [
+	'powerapps.com',
+	'powerplatform.com',
+	'dynamics.com',
+	'appsplatform.us',
+	'powerapps.us',
+	'powerapps.cn',
+] as const;
 
 export type RuntimeKind = 'standalone' | 'hosted';
 
@@ -77,12 +85,31 @@ export async function resolveRuntimeHost(options: {
 }
 
 /**
- * Optional Power Apps SDK entry. Standalone Vite/Pages have no host, so this
- * returns an empty module. After `pac code init`, replace with a real import of
- * `@microsoft/power-apps/app`.
+ * True on Power Apps / Dataverse hosts, or when `VITE_POWER_APPS_HOST=1`.
  */
-export async function importPowerAppsApp(): Promise<PowerAppsHostModule> {
-	return {};
+export function isLikelyCodeAppHost(
+	hostname: string,
+	env: { VITE_POWER_APPS_HOST?: string } = {},
+): boolean {
+	const flag = env.VITE_POWER_APPS_HOST?.trim().toLowerCase();
+	if (flag === '1' || flag === 'true') {
+		return true;
+	}
+	const host = hostname.trim().toLowerCase();
+	return CODE_APP_HOST_HINTS.some((hint) => host === hint || host.endsWith(`.${hint}`));
+}
+
+/**
+ * Optional Power Apps SDK entry. Standalone Vite/Pages skip the import so
+ * `getContext()` does not wait 1.5s on localhost.
+ */
+export async function importPowerAppsApp(
+	hostname = typeof window === 'undefined' ? '' : window.location.hostname,
+): Promise<PowerAppsHostModule> {
+	if (!isLikelyCodeAppHost(hostname, import.meta.env)) {
+		return {};
+	}
+	return import('@microsoft/power-apps/app');
 }
 
 async function sleep(ms: number): Promise<void> {

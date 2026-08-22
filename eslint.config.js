@@ -81,6 +81,7 @@ export default antfu(
 			'coverage/**',
 			'.cursor/**',
 			'workspace/**',
+			'src/generated/**',
 		],
 	},
 	{
@@ -104,7 +105,7 @@ export default antfu(
 		},
 	},
 	{
-		files: ['scripts/**/*.{ts,mjs}', 'src/engines/typst/typst.worker.ts'],
+		files: ['scripts/**/*.{ts,mjs}', 'src/provisioning/**/*.ts', 'src/engines/typst/typst.worker.ts'],
 		rules: {
 			'no-console': 'off',
 			'node/prefer-global/process': 'off',

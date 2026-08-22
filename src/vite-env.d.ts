@@ -12,6 +12,9 @@ interface ImportMetaEnv {
 	readonly SSR: boolean;
 	readonly VITE_GITHUB_API_BASE_URL?: string;
 	readonly VITE_GITLAB_API_BASE_URL?: string;
+	readonly VITE_POWER_APPS_HOST?: string;
+	readonly VITE_DATAVERSE_PREFIX?: string;
+	readonly VITE_DATAVERSE_OPTION_VALUE_PREFIX?: string;
 }
 
 interface ImportMeta {

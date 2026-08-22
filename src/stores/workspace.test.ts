@@ -1,6 +1,7 @@
 import type { LoadedWorkspace } from '@/domain/workspace-model.ts';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryRecentsPort } from '@/adapters/dataverse-recents.ts';
 import { loadGithubWorkspace } from '@/adapters/github-workspace.ts';
 import { loadGitlabWorkspace } from '@/adapters/gitlab-workspace.ts';
 import { GITLAB_TOKENS_STORAGE_KEY } from '@/domain/gitlab-credentials.ts';
@@ -162,5 +163,54 @@ describe('workspace store remotes', () => {
 		await store.loadGitlab(gitlab, '');
 		expect(store.gitlabTokenFor(gitlab.origin)).toBe('');
 		expect(sessionStorage.getItem(GITLAB_TOKENS_STORAGE_KEY)).not.toContain('glpat-old');
+	});
+
+	it('upserts a Dataverse recent after a successful hosted remote open', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.enableHostedRecents(createMemoryRecentsPort());
+		await store.loadGithub({ owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' });
+		await vi.waitFor(() => {
+			expect(store.hostedRecents).toHaveLength(1);
+		});
+		expect(store.hostedRecents[0]?.title).toBe('handbook');
+		expect(store.menuEntries[0]?.kind).toBe('github');
+		expect(store.menuEntries[0]?.dirtyCount).toBe(0);
+	});
+
+	it('keeps the local active file when reopening a hosted recent', async() => {
+		const handbook = { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' };
+		mockedLoadGithub
+			.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'))
+			.mockResolvedValueOnce(githubLoaded('other', '# Other'))
+			.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.selectFile('typst/rules.blocks.json');
+		store.persistLocalWorkspace();
+		await store.loadGithub({ owner: 'acme', repo: 'other', ref: 'main', rootPath: 'workspace' });
+		await store.openRecent({
+			title: 'handbook',
+			source: { kind: 'github', github: handbook },
+			lastFilePath: 'docs/a.md',
+			lastOpenedAt: 1,
+		});
+		expect(store.source).toEqual({ kind: 'github', github: handbook });
+		expect(store.activePath).toBe('typst/rules.blocks.json');
+	});
+
+	it('opens the Dataverse last file when this browser has no local copy', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.openRecent({
+			title: 'handbook',
+			source: {
+				kind: 'github',
+				github: { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' },
+			},
+			lastFilePath: 'typst/rules.blocks.json',
+			lastOpenedAt: 1,
+		});
+		expect(store.activePath).toBe('typst/rules.blocks.json');
 	});
 });

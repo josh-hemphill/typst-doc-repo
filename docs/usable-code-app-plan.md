@@ -362,4 +362,4 @@ The next code slice that moves the needle without waiting on tenant access:
 3. `runtime-config` + host-context timeout so `pnpm dev` stays standalone.
 4. Connector OpenAPI checked in under `deploy/connectors/` so an admin can `pac connector create` during Phase 0.
 
-After the CSP + connector spike succeeds, add Dataverse recents and swap the GitLab transport in hosted mode. That is the first build a publisher can use on a private repo.
+After the CSP + connector spike succeeds, swap the GitLab transport in hosted mode (Phase 4). Phase 2–3 packaging and Dataverse recents are in-repo; the generated Dataverse client stays a stub until `pa app add data-source`.

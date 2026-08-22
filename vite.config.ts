@@ -1,18 +1,22 @@
 /// <reference types="vitest/config" />
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import { powerApps } from '@microsoft/power-apps-vite/plugin';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import vuetify from 'vite-plugin-vuetify';
 
 const ENGINE_CHUNK_RE = /[/\\](?:blockly|@milkdown|@myriaddreamin)[/\\]/;
-const basePath = process.env.VITE_BASE || '/';
+const powerAppsBuild = process.env.POWER_APPS === '1';
+const configuredBase = process.env.VITE_BASE || '/';
+const basePath = powerAppsBuild ? './' : configuredBase;
 
 export default defineConfig({
 	base: basePath.endsWith('/') ? basePath : `${basePath}/`,
 	plugins: [
 		vue(),
 		vuetify({ autoImport: true }),
+		...(powerAppsBuild ? [powerApps()] : []),
 	],
 	resolve: {
 		alias: {
@@ -62,7 +66,11 @@ export default defineConfig({
 				'src/adapters/github-api.ts',
 				'src/adapters/gitlab-api.ts',
 				'src/adapters/workspace-remote.ts',
+				'src/adapters/dataverse-recents.ts',
 				'src/config/runtime-config.ts',
+				'src/provisioning/connection-config.ts',
+				'src/provisioning/dataverse-schema.ts',
+				'src/provisioning/write-artifacts.ts',
 			],
 			thresholds: {
 				lines: 80,
