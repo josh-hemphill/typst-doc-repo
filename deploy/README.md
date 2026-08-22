@@ -20,7 +20,7 @@ Pages CI keeps using `pnpm build` with `VITE_BASE`. The Power Apps Vite plugin i
 ## Files
 
 | Path                            | Purpose                                         |
-| -------------------------------- | ----------------------------------------------- |
+| ------------------------------- | ----------------------------------------------- |
 | `connections.example.json`      | Publisher, solution, GitLab instance list       |
 | `connections.json`              | Your real profile (**gitignored**)              |
 | `SCHEMA.md`                     | One user-owned `workspacerecent` table          |

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	connectorMissingMessage,
 	extractHttpStatus,
-	GITLAB_DENIED_MESSAGE,
 	GITHUB_HOSTED_MESSAGE,
+	GITLAB_DENIED_MESSAGE,
 	messageForStudioError,
 	StudioError,
 	typstFailureMessage,

@@ -1,5 +1,6 @@
+import type { GitlabCommitFileBody, GitlabConnectorService } from './gitlab-connector.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { encodeUtf8Base64 } from './utf8-base64.ts';
+import { GITLAB_DENIED_MESSAGE } from '@/domain/studio-error.ts';
 import {
 	GITLAB_TREE_PER_PAGE,
 	MAX_GITLAB_TREE_PAGES,
@@ -8,9 +9,8 @@ import {
 	createGitlabConnectorRemote,
 	isGitlabConnectorService,
 	unwrapConnectorPayload,
-	type GitlabConnectorService,
 } from './gitlab-connector.ts';
-import { GITLAB_DENIED_MESSAGE } from '@/domain/studio-error.ts';
+import { encodeUtf8Base64 } from './utf8-base64.ts';
 
 const gitlabRef = {
 	origin: 'https://gitlab.example.com',
@@ -112,8 +112,8 @@ describe('gitlab connector wrapper', () => {
 				},
 			};
 		});
-		const PutFile = vi.fn(async() => ({ data: {} }));
-		const PostFile = vi.fn(async() => ({ data: {} }));
+		const PutFile = vi.fn(async(_projectId: string, _filePath: string, _body: GitlabCommitFileBody) => ({ data: {} }));
+		const PostFile = vi.fn(async(_projectId: string, _filePath: string, _body: GitlabCommitFileBody) => ({ data: {} }));
 		const client: GitlabConnectorService = {
 			ListTree: vi.fn(),
 			GetFile,

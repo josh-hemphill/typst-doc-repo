@@ -1,12 +1,12 @@
+import type { GitlabConnectorService } from './gitlab-connector.ts';
 import { describe, expect, it, vi } from 'vitest';
 import {
 	bindingsFromGenerated,
 	findGitlabConnectorBinding,
 	resolveGitlabConnectorBindings,
 } from '@/config/gitlab-connector-bindings.ts';
-import { GITHUB_HOSTED_MESSAGE, connectorMissingMessage } from '@/domain/studio-error.ts';
+import { connectorMissingMessage, GITHUB_HOSTED_MESSAGE } from '@/domain/studio-error.ts';
 import { createGithubWorkspaceRemote, createGitlabWorkspaceRemote } from './remote-factory.ts';
-import type { GitlabConnectorService } from './gitlab-connector.ts';
 
 function fakeClient(): GitlabConnectorService {
 	return {
@@ -47,11 +47,11 @@ describe('remote factory', () => {
 		});
 		expect(client.ListTree).toHaveBeenCalledWith('pub/handbook', 'main', undefined, true, 100, 1);
 
-		const fetchImpl = vi.fn(async() => new Response(JSON.stringify([]), { status: 200 }));
+		const fetchImpl = vi.fn(async(_input: RequestInfo | URL) => new Response(JSON.stringify([]), { status: 200 }));
 		const standalone = createGitlabWorkspaceRemote('https://gitlab.example.com', {
 			hosted: false,
 			token: 'glpat-x',
-			fetchImpl: fetchImpl as unknown as typeof fetch,
+			fetchImpl,
 		});
 		await standalone.listWorkspaceFiles({
 			origin: 'https://gitlab.example.com',
@@ -77,7 +77,7 @@ describe('remote factory', () => {
 		}), { status: 200 }));
 		const github = createGithubWorkspaceRemote({
 			hosted: false,
-			fetchImpl: fetchImpl as unknown as typeof fetch,
+			fetchImpl,
 		});
 		expect(github).toBeTruthy();
 	});

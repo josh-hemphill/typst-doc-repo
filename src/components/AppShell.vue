@@ -10,13 +10,13 @@ import ConnectRepoDialog from '@/components/ConnectRepoDialog.vue';
 import WorkspaceFileTree from '@/components/workspace/WorkspaceFileTree.vue';
 import { useToast } from '@/composables/use-toast';
 import { appConfig } from '@/config/app.config.ts';
+import { messageForStudioError } from '@/domain/studio-error.ts';
 import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import {
 	buildShareUrl,
 	parseWorkspaceQuery,
 	workspaceShareQuery,
 } from '@/domain/workspace-link.ts';
-import { messageForStudioError } from '@/domain/studio-error.ts';
 import { chooseWorkspaceBoot, resolveDataverseNaming } from '@/domain/workspace-recent.ts';
 import { useTypstEngine } from '@/engines/typst/typst-client';
 import { WorkspaceRecentService } from '@/generated/services/WorkspaceRecentService.ts';

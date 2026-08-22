@@ -27,7 +27,6 @@ import {
 	findGitlabConnectorBinding,
 	resolveGitlabConnectorBindings,
 } from '@/config/gitlab-connector-bindings.ts';
-import { messageForStudioError } from '@/domain/studio-error.ts';
 import { composeTypstDocument } from '@/domain/compose-typst-document.ts';
 import {
 	GITLAB_TOKENS_STORAGE_KEY,
@@ -37,6 +36,7 @@ import {
 	serializeGitlabTokenMap,
 	upsertGitlabToken,
 } from '@/domain/gitlab-credentials.ts';
+import { messageForStudioError } from '@/domain/studio-error.ts';
 import { generateTypstFromProgram } from '@/domain/typst-from-program.ts';
 import {
 	createDefaultTypstRuleProgram,

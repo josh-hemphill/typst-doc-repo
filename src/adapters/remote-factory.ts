@@ -1,16 +1,16 @@
+import type { WorkspaceRemote } from './workspace-remote.ts';
 import type { GitlabConnectorBinding } from '@/config/gitlab-connector-bindings.ts';
 import type { GithubWorkspaceRef, GitlabWorkspaceRef } from '@/domain/workspace-model.ts';
-import type { WorkspaceRemote } from './workspace-remote.ts';
+import { findGitlabConnectorBinding } from '@/config/gitlab-connector-bindings.ts';
+import {
+	connectorMissingMessage,
+	GITHUB_HOSTED_MESSAGE,
+	StudioError,
+} from '@/domain/studio-error.ts';
+import { gitlabOriginHost } from '@/domain/workspace-model.ts';
 import { createGithubApi } from './github-api.ts';
 import { createGitlabApi } from './gitlab-api.ts';
 import { createGitlabConnectorRemote } from './gitlab-connector.ts';
-import { findGitlabConnectorBinding } from '@/config/gitlab-connector-bindings.ts';
-import {
-	GITHUB_HOSTED_MESSAGE,
-	StudioError,
-	connectorMissingMessage,
-} from '@/domain/studio-error.ts';
-import { gitlabOriginHost } from '@/domain/workspace-model.ts';
 
 export interface GitlabRemoteFactoryOptions {
 	hosted: boolean;

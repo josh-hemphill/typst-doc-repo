@@ -2,15 +2,15 @@ import type { WorkspaceRemote } from './workspace-remote.ts';
 import type { GitlabWorkspaceRef } from '@/domain/workspace-model.ts';
 import { decodeUtf8Base64, encodeUtf8Base64 } from '@/adapters/utf8-base64.ts';
 import {
+	extractHttpStatus,
 	GITLAB_DENIED_MESSAGE,
 	StudioError,
-	extractHttpStatus,
 } from '@/domain/studio-error.ts';
 import { normalizeWorkspacePath } from '@/domain/workspace-model.ts';
 import {
 	GITLAB_TREE_PER_PAGE,
-	MAX_GITLAB_TREE_PAGES,
 	hasAnotherGitlabTreePage,
+	MAX_GITLAB_TREE_PAGES,
 } from './gitlab-api.ts';
 
 export interface GitlabCommitFileBody {
@@ -119,7 +119,7 @@ export function createGitlabConnectorRemote(
 				}
 				pagesFetched += 1;
 				const entries = await invokeConnector<ConnectorTreeEntry[]>(
-					() => client.ListTree(
+					async() => client.ListTree(
 						ref.projectPath,
 						ref.ref,
 						prefix.length > 0 ? prefix : undefined,
@@ -130,7 +130,7 @@ export function createGitlabConnectorRemote(
 					'GitLab connector ListTree failed',
 				);
 				if (!Array.isArray(entries)) {
-					throw new Error('GitLab connector ListTree returned an unexpected payload');
+					throw new TypeError('GitLab connector ListTree returned an unexpected payload');
 				}
 				pageItemCount = entries.length;
 				for (const entry of entries) {
@@ -153,7 +153,7 @@ export function createGitlabConnectorRemote(
 
 		async readFile(ref, path) {
 			const file = await invokeConnector<ConnectorFilePayload>(
-				() => client.GetFile(ref.projectPath, path, ref.ref),
+				async() => client.GetFile(ref.projectPath, path, ref.ref),
 				`GitLab connector GetFile failed for ${path}`,
 			);
 			if (file.encoding !== 'base64' || typeof file.content !== 'string') {
@@ -175,11 +175,11 @@ export function createGitlabConnectorRemote(
 				...(input.sha ? { last_commit_id: input.sha } : {}),
 			};
 			const write = input.sha
-				? () => client.PutFile(ref.projectPath, input.path, body)
-				: () => client.PostFile(ref.projectPath, input.path, body);
+				? async() => client.PutFile(ref.projectPath, input.path, body)
+				: async() => client.PostFile(ref.projectPath, input.path, body);
 			await invokeConnector(write, `GitLab connector write failed for ${input.path}`);
 			const latest = await invokeConnector<ConnectorFilePayload>(
-				() => client.GetFile(ref.projectPath, input.path, ref.ref),
+				async() => client.GetFile(ref.projectPath, input.path, ref.ref),
 				`GitLab connector GetFile failed after writing ${input.path}`,
 			);
 			return {

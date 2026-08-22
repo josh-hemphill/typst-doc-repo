@@ -1,6 +1,7 @@
-import { isGitlabConnectorService, type GitlabConnectorService } from '@/adapters/gitlab-connector.ts';
-import { GitlabRepositoryService } from '@/generated/services/GitlabRepositoryService.ts';
+import type { GitlabConnectorService } from '@/adapters/gitlab-connector.ts';
+import { isGitlabConnectorService } from '@/adapters/gitlab-connector.ts';
 import { gitlabOriginHost } from '@/domain/workspace-model.ts';
+import { GitlabRepositoryService } from '@/generated/services/GitlabRepositoryService.ts';
 
 export interface GitlabConnectorBinding {
 	originHost: string;

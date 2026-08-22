@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	createDefaultManifest,
 	getWorkspaceFileKind,
-	joinWorkspacePath,
 	gitlabOriginHost,
+	joinWorkspacePath,
 	normalizeGitlabOrigin,
 	normalizeWorkspacePath,
 	parseWorkspaceManifest,

@@ -5,16 +5,16 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from '@/composables/use-toast';
 import {
+	connectorMissingMessage,
+	GITHUB_HOSTED_MESSAGE,
+	messageForStudioError,
+} from '@/domain/studio-error.ts';
+import {
 	buildShareUrl,
 	describeWorkspaceSource,
 	parseWorkspaceInput,
 	parseWorkspaceQuery,
 } from '@/domain/workspace-link.ts';
-import {
-	GITHUB_HOSTED_MESSAGE,
-	connectorMissingMessage,
-	messageForStudioError,
-} from '@/domain/studio-error.ts';
 import { DEFAULT_GITLAB_ORIGIN, DEFAULT_WORKSPACE_REF, gitlabOriginHost } from '@/domain/workspace-model.ts';
 import { useRuntimeStore } from '@/stores/runtime';
 import { useWorkspaceStore } from '@/stores/workspace';
