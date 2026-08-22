@@ -131,6 +131,8 @@ Unpublished Markdown and Typst-rule edits are stored in `localStorage` in this b
 
 The current app is a working local/Pages editor. Access-controlled GitLab still fails in the browser when the instance does not send CORS headers. The plan to host this UI as a Power Platform Code App (per-user GitLab connector + Dataverse recents, Typst still in-browser, **several GitLab instances**) is in [`docs/usable-code-app-plan.md`](./docs/usable-code-app-plan.md).
 
+Editor correctness, atomic Save, chrome, and tests are sequenced in [`docs/studio-hardening-plan.md`](./docs/studio-hardening-plan.md). Do that work in the listed PR order; the visual Markdown editor currently rewrites YAML frontmatter, so W1 comes first.
+
 Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md). Connector definition: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/). Code App packaging: copy `power.config.example.json` → `power.config.json` (or `pnpm power:init`), then `pnpm power:run` / `pnpm power:push`. Dataverse recents schema: [`deploy/SCHEMA.md`](./deploy/SCHEMA.md). Maker notes: [`deploy/README.md`](./deploy/README.md).
 
 ## Related tools

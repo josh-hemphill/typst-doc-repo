@@ -355,11 +355,8 @@ Unchanged on purpose: `src/domain/markdown-to-typst.ts`, `compose-typst-document
 
 ## 11. What to implement next
 
-The next code slice that moves the needle without waiting on tenant access:
+Editor/publish defects that do not wait on a tenant (frontmatter corruption, silent rule fallback, multi-commit Save, unused confirm dialog, chrome, tests) are sequenced in [`studio-hardening-plan.md`](./studio-hardening-plan.md). Start there with W1. Hosted connector work is W7 in that plan and still follows Phases 4–5 above.
 
-1. Extract `WorkspaceRemote` and pagination-by-length; keep fetch adapters green.
-2. Typst main-thread fallback when `Worker` construction fails.
-3. `runtime-config` + host-context timeout so `pnpm dev` stays standalone.
-4. Connector OpenAPI checked in under `deploy/connectors/` so an admin can `pac connector create` during Phase 0.
+Phase 1 slices that already landed: `WorkspaceRemote`, pagination-by-length, Typst main-thread fallback, `runtime-config`, connector OpenAPI under `deploy/connectors/`.
 
 After the CSP + connector spike succeeds, swap the GitLab transport in hosted mode (Phase 4). Phase 2–3 packaging and Dataverse recents are in-repo; the generated Dataverse client stays a stub until `pa app add data-source`.
