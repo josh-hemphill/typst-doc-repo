@@ -364,12 +364,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
 	async function openRemote(next: Extract<WorkspaceSource, { kind: 'github' } | { kind: 'gitlab' }>, token: string): Promise<void> {
 		persistLocalWorkspace();
-		const githubRemote = next.kind === 'github'
-			? createGithubWorkspaceRemote(githubRemoteOptions(token))
-			: null;
-		const gitlabRemote = next.kind === 'gitlab'
-			? createGitlabWorkspaceRemote(next.gitlab.origin, gitlabRemoteOptions(token))
-			: null;
 		const generation = beginOpen();
 		if (next.kind === 'github') {
 			rememberToken(GITHUB_TOKEN_KEY, githubToken, token);
@@ -386,13 +380,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			const loaded = next.kind === 'github'
 				? await loadGithubWorkspace({
 						github: next.github,
-						remote: githubRemote ?? undefined,
+						remote: createGithubWorkspaceRemote(githubRemoteOptions(token)),
 						token,
 						baseUrl: import.meta.env.VITE_GITHUB_API_BASE_URL,
 					})
 				: await loadGitlabWorkspace({
 						gitlab: next.gitlab,
-						remote: gitlabRemote ?? undefined,
+						remote: createGitlabWorkspaceRemote(next.gitlab.origin, gitlabRemoteOptions(token)),
 						token,
 						baseUrl: import.meta.env.VITE_GITLAB_API_BASE_URL,
 					});
