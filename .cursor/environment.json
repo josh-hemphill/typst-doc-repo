@@ -1,0 +1,16 @@
+{
+	"name": "Typst Doc Studio",
+	"install": "corepack pnpm install --frozen-lockfile",
+	"terminals": [
+		{
+			"name": "dev",
+			"command": "corepack pnpm dev --host 0.0.0.0 --port 5173"
+		}
+	],
+	"ports": [
+		{
+			"name": "vite",
+			"port": 5173
+		}
+	]
+}

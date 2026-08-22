@@ -1,0 +1,54 @@
+:root {
+	color: #102a43;
+	font-family: 'Segoe UI', 'Helvetica Neue', sans-serif;
+	background:
+		radial-gradient(circle at top left, rgba(26, 95, 122, 0.12), transparent 40%),
+		radial-gradient(circle at top right, rgba(15, 118, 110, 0.1), transparent 35%), #f3f6f8;
+	font-synthesis: none;
+	text-rendering: optimizeLegibility;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#app {
+	min-height: 100%;
+	height: 100%;
+}
+
+body {
+	margin: 0;
+}
+
+.skip-link {
+	position: absolute;
+	left: 0.75rem;
+	top: -3rem;
+	z-index: 20;
+	padding: 0.5rem 0.75rem;
+	border-radius: 0.5rem;
+	background: #1a5f7a;
+	color: #fff;
+}
+
+.skip-link:focus {
+	top: 0.75rem;
+}
+
+.typst-preview svg {
+	max-width: 100%;
+	height: auto;
+	background: #fff;
+	box-shadow: 0 8px 24px rgba(16, 42, 67, 0.08);
+}
+
+.blockly-host,
+.milkdown-host {
+	min-height: 420px;
+	height: 100%;
+}
+
+.crepe .ProseMirror {
+	min-height: 360px;
+}

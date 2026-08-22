@@ -1,0 +1,42 @@
+{
+	"version": 1,
+	"statements": [
+		{
+			"kind": "set-page",
+			"paper": "us-letter",
+			"marginMm": 25,
+			"numbering": "1"
+		},
+		{
+			"kind": "set-text",
+			"font": "Libertinus Serif",
+			"sizePt": 11,
+			"lang": "en"
+		},
+		{
+			"kind": "set-par",
+			"justify": true,
+			"leadingEm": 0.65,
+			"firstLineIndentEm": 0
+		},
+		{
+			"kind": "set-heading-numbering",
+			"numbering": "1.1"
+		},
+		{
+			"kind": "document-meta",
+			"showCover": true
+		},
+		{
+			"kind": "outline",
+			"title": "Contents",
+			"depth": 3
+		},
+		{
+			"kind": "pagebreak"
+		},
+		{
+			"kind": "include-markdown"
+		}
+	]
+}

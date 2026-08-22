@@ -1,0 +1,14 @@
+{
+	"gitlabInstances": [
+		{
+			"name": "gitlab.com",
+			"origin": "https://gitlab.com",
+			"host": "gitlab.com"
+		},
+		{
+			"name": "work",
+			"origin": "https://gitlab.example.com",
+			"host": "gitlab.example.com"
+		}
+	]
+}

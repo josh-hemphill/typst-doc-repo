@@ -1,0 +1,25 @@
+{
+	"compilerOptions": {
+		"composite": true,
+		"tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
+		"target": "es2022",
+		"lib": ["ES2022", "WebWorker"],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"types": [],
+		"allowImportingTsExtensions": true,
+		"strict": true,
+		"noEmit": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
+		"erasableSyntaxOnly": true,
+		"skipLibCheck": true
+	},
+	"include": [
+		"src/engines/typst/typst.worker.ts",
+		"src/engines/typst/typst-runtime.ts",
+		"src/engines/typst/typst-protocol.ts",
+		"src/engines/typst/wasm-url.d.ts",
+		"src/engines/typst/worker-env.d.ts"
+	]
+}

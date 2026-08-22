@@ -1,0 +1,14 @@
+pages:
+  image: node:22
+  stage: deploy
+  script:
+    - corepack enable
+    - corepack pnpm install --frozen-lockfile
+    - export VITE_BASE="/${CI_PROJECT_NAME}/"
+    - corepack pnpm build
+    - mv dist public
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

@@ -1,0 +1,9 @@
+{
+	"title": "Product documentation",
+	"description": "Markdown content with visual Typst publish rules.",
+	"markdownDir": "docs",
+	"typstDir": "typst",
+	"entryMarkdown": "docs/getting-started.md",
+	"rulesBlocks": "typst/rules.blocks.json",
+	"rulesTypst": "typst/rules.typ"
+}

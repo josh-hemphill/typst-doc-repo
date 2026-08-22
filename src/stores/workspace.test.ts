@@ -1,0 +1,166 @@
+import type { LoadedWorkspace } from '@/domain/workspace-model.ts';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadGithubWorkspace } from '@/adapters/github-workspace.ts';
+import { loadGitlabWorkspace } from '@/adapters/gitlab-workspace.ts';
+import { GITLAB_TOKENS_STORAGE_KEY } from '@/domain/gitlab-credentials.ts';
+import { useWorkspaceStore } from '@/stores/workspace.ts';
+
+vi.mock('@/adapters/github-workspace.ts', () => ({
+	loadGithubWorkspace: vi.fn(),
+}));
+
+vi.mock('@/adapters/gitlab-workspace.ts', () => ({
+	loadGitlabWorkspace: vi.fn(),
+}));
+
+const mockedLoadGithub = vi.mocked(loadGithubWorkspace);
+const mockedLoadGitlab = vi.mocked(loadGitlabWorkspace);
+
+function createDeferred<T>(): {
+	promise: Promise<T>;
+	resolve: (value: T) => void;
+	reject: (reason?: unknown) => void;
+} {
+	let resolve!: (value: T) => void;
+	let reject!: (reason?: unknown) => void;
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
+
+function githubLoaded(repo: string, markdown: string): LoadedWorkspace {
+	return {
+		source: {
+			kind: 'github',
+			github: { owner: 'acme', repo, ref: 'main', rootPath: 'workspace' },
+		},
+		manifest: {
+			title: repo,
+			markdownDir: 'docs',
+			typstDir: 'typst',
+			entryMarkdown: 'docs/a.md',
+			rulesBlocks: 'typst/rules.blocks.json',
+			rulesTypst: 'typst/rules.typ',
+		},
+		files: [
+			{ path: 'docs/a.md', content: markdown, sha: `${repo}-md` },
+			{ path: 'typst/rules.blocks.json', content: '{}\n', sha: `${repo}-blocks` },
+			{ path: 'typst/rules.typ', content: '', sha: `${repo}-typ` },
+		],
+	};
+}
+
+function gitlabLoaded(markdown: string): LoadedWorkspace {
+	return {
+		source: {
+			kind: 'gitlab',
+			gitlab: {
+				origin: 'https://gitlab.example.com',
+				projectPath: 'pub/handbook',
+				ref: 'main',
+				rootPath: 'workspace',
+			},
+		},
+		manifest: {
+			title: 'Handbook',
+			markdownDir: 'docs',
+			typstDir: 'typst',
+			entryMarkdown: 'docs/a.md',
+			rulesBlocks: 'typst/rules.blocks.json',
+			rulesTypst: 'typst/rules.typ',
+		},
+		files: [
+			{ path: 'docs/a.md', content: markdown, sha: 'gl-md' },
+			{ path: 'typst/rules.blocks.json', content: '{}\n', sha: 'gl-blocks' },
+			{ path: 'typst/rules.typ', content: '', sha: 'gl-typ' },
+		],
+	};
+}
+
+describe('workspace store remotes', () => {
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+		setActivePinia(createPinia());
+		mockedLoadGithub.mockReset();
+		mockedLoadGitlab.mockReset();
+	});
+
+	it('ignores a slower earlier hop after a newer workspace opens', async() => {
+		const older = createDeferred<LoadedWorkspace>();
+		const newer = createDeferred<LoadedWorkspace>();
+		mockedLoadGithub
+			.mockImplementationOnce(async() => older.promise)
+			.mockImplementationOnce(async() => newer.promise);
+
+		const store = useWorkspaceStore();
+		const first = store.loadGithub({ owner: 'acme', repo: 'older', ref: 'main', rootPath: 'workspace' });
+		const second = store.loadGithub({ owner: 'acme', repo: 'newer', ref: 'main', rootPath: 'workspace' });
+
+		newer.resolve(githubLoaded('newer', '# Newer'));
+		await second;
+		older.resolve(githubLoaded('older', '# Older'));
+		await first;
+
+		expect(store.source).toEqual({
+			kind: 'github',
+			github: { owner: 'acme', repo: 'newer', ref: 'main', rootPath: 'workspace' },
+		});
+		expect(store.files['docs/a.md']?.content).toBe('# Newer');
+		expect(store.loading).toBe(false);
+	});
+
+	it('keeps edits made after the cached snapshot while a refresh is in flight', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.loadGithub({ owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' });
+		store.updateFile('docs/a.md', '# Cached edit');
+		store.persistLocalWorkspace();
+
+		const refresh = createDeferred<LoadedWorkspace>();
+		mockedLoadGithub.mockImplementationOnce(async() => refresh.promise);
+		const opening = store.loadGithub({ owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' });
+		store.updateFile('docs/a.md', '# Live during refresh');
+		refresh.resolve(githubLoaded('handbook', '# Newer remote'));
+		await opening;
+
+		expect(store.files['docs/a.md']?.content).toBe('# Live during refresh');
+		expect(store.dirtyPaths).toEqual(['docs/a.md']);
+	});
+
+	it('does not let a late remote refresh overwrite the bundled sample', async() => {
+		const remote = createDeferred<LoadedWorkspace>();
+		mockedLoadGithub.mockImplementationOnce(async() => remote.promise);
+		const store = useWorkspaceStore();
+		const opening = store.loadGithub({ owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' });
+		await store.loadSample();
+		remote.resolve(githubLoaded('handbook', '# Too late'));
+		await opening;
+
+		expect(store.source).toEqual({ kind: 'sample' });
+		expect(store.shareLink).toBeNull();
+		expect(store.files['docs/a.md']?.content).not.toBe('# Too late');
+	});
+
+	it('removes a cleared GitLab token so later Save cannot reuse it', async() => {
+		mockedLoadGitlab.mockResolvedValue(gitlabLoaded('# Remote'));
+		const store = useWorkspaceStore();
+		const gitlab = {
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		};
+
+		await store.loadGitlab(gitlab, 'glpat-old');
+		expect(store.gitlabTokenFor(gitlab.origin)).toBe('glpat-old');
+		expect(sessionStorage.getItem(GITLAB_TOKENS_STORAGE_KEY)).toContain('glpat-old');
+
+		await store.loadGitlab(gitlab, '');
+		expect(store.gitlabTokenFor(gitlab.origin)).toBe('');
+		expect(sessionStorage.getItem(GITLAB_TOKENS_STORAGE_KEY)).not.toContain('glpat-old');
+	});
+});

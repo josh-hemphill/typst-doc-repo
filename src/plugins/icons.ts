@@ -1,0 +1,41 @@
+import {
+	mdiAlertCircleOutline,
+	mdiCheckCircleOutline,
+	mdiClose,
+	mdiCloudDownloadOutline,
+	mdiContentCopy,
+	mdiContentSaveOutline,
+	mdiFileCodeOutline,
+	mdiFileDocumentOutline,
+	mdiFilePdfBox,
+	mdiFileTreeOutline,
+	mdiFolderOpenOutline,
+	mdiFolderOutline,
+	mdiGithub,
+	mdiGitlab,
+	mdiLanguageMarkdownOutline,
+	mdiLink,
+	mdiPuzzleOutline,
+} from '@mdi/js';
+
+export const appIconAliases = {
+	alertCircleOutline: mdiAlertCircleOutline,
+	checkCircleOutline: mdiCheckCircleOutline,
+	close: mdiClose,
+	cloudDownloadOutline: mdiCloudDownloadOutline,
+	contentCopy: mdiContentCopy,
+	contentSaveOutline: mdiContentSaveOutline,
+	fileCodeOutline: mdiFileCodeOutline,
+	fileDocumentOutline: mdiFileDocumentOutline,
+	filePdfBox: mdiFilePdfBox,
+	fileTreeOutline: mdiFileTreeOutline,
+	folderOpenOutline: mdiFolderOpenOutline,
+	folderOutline: mdiFolderOutline,
+	github: mdiGithub,
+	gitlab: mdiGitlab,
+	languageMarkdownOutline: mdiLanguageMarkdownOutline,
+	link: mdiLink,
+	puzzleOutline: mdiPuzzleOutline,
+} as const;
+
+export type AppIconAlias = keyof typeof appIconAliases;

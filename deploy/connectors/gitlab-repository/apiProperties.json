@@ -1,0 +1,35 @@
+{
+	"properties": {
+		"connectionParameters": {
+			"gitlabOriginHost": {
+				"type": "string",
+				"uiDefinition": {
+					"displayName": "GitLab host",
+					"description": "Hostname only, for example gitlab.com or gitlab.example.com",
+					"tooltip": "Do not include https:// or /api/v4. Create one connection per GitLab instance; tokens are not interchangeable across hosts.",
+					"constraints": {
+						"required": "true",
+						"tabIndex": 0
+					}
+				}
+			},
+			"api_key": {
+				"type": "securestring",
+				"uiDefinition": {
+					"displayName": "Personal access token",
+					"description": "PAT for this GitLab instance (read_repository and write_repository, or api)",
+					"tooltip": "Use a token issued by this same GitLab host.",
+					"constraints": {
+						"required": "true",
+						"tabIndex": 1,
+						"clearText": false
+					}
+				}
+			}
+		},
+		"iconBrandColor": "#E24329",
+		"capabilities": [],
+		"publisher": "Typst Doc Studio",
+		"stackOwner": "Typst Doc Studio"
+	}
+}

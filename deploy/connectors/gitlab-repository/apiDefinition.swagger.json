@@ -1,0 +1,261 @@
+{
+	"swagger": "2.0",
+	"info": {
+		"title": "GitLab Repository",
+		"description": "Tree, get, and put file operations for Typst Doc Studio. One connection per GitLab instance.",
+		"version": "1.0.0"
+	},
+	"host": "gitlab.com",
+	"basePath": "/",
+	"schemes": ["https"],
+	"x-ms-parameterized-host": {
+		"hostTemplate": "https://{gitlabOriginHost}",
+		"useSchemePrefix": false,
+		"parameters": [
+			{
+				"name": "gitlabOriginHost",
+				"in": "path",
+				"type": "string",
+				"required": true,
+				"x-ms-summary": "GitLab host",
+				"description": "Hostname of the GitLab instance, for example gitlab.example.com",
+				"x-ms-url-encoding": "single",
+				"x-ms-visibility": "important"
+			}
+		]
+	},
+	"consumes": ["application/json"],
+	"produces": ["application/json"],
+	"securityDefinitions": {
+		"api_key": {
+			"type": "apiKey",
+			"in": "header",
+			"name": "PRIVATE-TOKEN"
+		}
+	},
+	"security": [
+		{
+			"api_key": []
+		}
+	],
+	"paths": {
+		"/api/v4/projects/{projectId}/repository/tree": {
+			"get": {
+				"operationId": "ListTree",
+				"summary": "List repository tree",
+				"description": "Lists blobs and trees. The studio pages with per_page=100 and continues while a page is full.",
+				"parameters": [
+					{
+						"name": "projectId",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-summary": "Project path",
+						"description": "Full project path including subgroups, for example group/sub/project",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"required": true,
+						"type": "string",
+						"x-ms-summary": "Branch or tag"
+					},
+					{
+						"name": "path",
+						"in": "query",
+						"required": false,
+						"type": "string",
+						"x-ms-summary": "Directory prefix"
+					},
+					{
+						"name": "recursive",
+						"in": "query",
+						"required": false,
+						"type": "boolean",
+						"default": true
+					},
+					{
+						"name": "per_page",
+						"in": "query",
+						"required": false,
+						"type": "integer",
+						"default": 100
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"type": "integer",
+						"default": 1
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Tree page",
+						"schema": {
+							"type": "array",
+							"items": {
+								"$ref": "#/definitions/TreeEntry"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/v4/projects/{projectId}/repository/files/{filePath}": {
+			"get": {
+				"operationId": "GetFile",
+				"summary": "Get file",
+				"parameters": [
+					{
+						"name": "projectId",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "filePath",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-summary": "File path",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"required": true,
+						"type": "string"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "File payload",
+						"schema": {
+							"$ref": "#/definitions/FileContent"
+						}
+					}
+				}
+			},
+			"put": {
+				"operationId": "PutFile",
+				"summary": "Update file",
+				"parameters": [
+					{
+						"name": "projectId",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "filePath",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "body",
+						"in": "body",
+						"required": true,
+						"schema": {
+							"$ref": "#/definitions/WriteFileBody"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Updated",
+						"schema": {
+							"$ref": "#/definitions/WriteFileResult"
+						}
+					}
+				}
+			},
+			"post": {
+				"operationId": "PostFile",
+				"summary": "Create file",
+				"parameters": [
+					{
+						"name": "projectId",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "filePath",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "body",
+						"in": "body",
+						"required": true,
+						"schema": {
+							"$ref": "#/definitions/WriteFileBody"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Created",
+						"schema": {
+							"$ref": "#/definitions/WriteFileResult"
+						}
+					}
+				}
+			}
+		}
+	},
+	"definitions": {
+		"TreeEntry": {
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"name": { "type": "string" },
+				"type": { "type": "string" },
+				"path": { "type": "string" },
+				"mode": { "type": "string" }
+			}
+		},
+		"FileContent": {
+			"type": "object",
+			"properties": {
+				"file_name": { "type": "string" },
+				"file_path": { "type": "string" },
+				"size": { "type": "integer" },
+				"encoding": { "type": "string" },
+				"content": { "type": "string" },
+				"content_sha256": { "type": "string" },
+				"ref": { "type": "string" },
+				"blob_id": { "type": "string" },
+				"commit_id": { "type": "string" },
+				"last_commit_id": { "type": "string" }
+			}
+		},
+		"WriteFileBody": {
+			"type": "object",
+			"required": ["branch", "content", "commit_message"],
+			"properties": {
+				"branch": { "type": "string" },
+				"content": { "type": "string" },
+				"encoding": { "type": "string", "default": "base64" },
+				"commit_message": { "type": "string" },
+				"last_commit_id": { "type": "string" }
+			}
+		},
+		"WriteFileResult": {
+			"type": "object",
+			"properties": {
+				"file_path": { "type": "string" },
+				"branch": { "type": "string" }
+			}
+		}
+	}
+}
