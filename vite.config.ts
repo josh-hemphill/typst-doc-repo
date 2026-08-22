@@ -65,6 +65,7 @@ export default defineConfig({
 				'src/adapters/dataverse-recents.ts',
 				'src/adapters/gitlab-connector.ts',
 				'src/adapters/remote-factory.ts',
+				'src/composables/use-confirm-dialog.ts',
 				'src/config/runtime-config.ts',
 				'src/config/gitlab-connector-bindings.ts',
 				'src/config/engine-chunks.ts',

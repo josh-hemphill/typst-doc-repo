@@ -4,11 +4,13 @@ import type { WorkspaceMenuEntry } from '@/domain/workspace-recent.ts';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from '@/composables/use-toast';
+import { useUnsavedWorkspace } from '@/composables/use-unsaved-workspace';
 import {
 	connectorMissingMessage,
 	GITHUB_HOSTED_MESSAGE,
 	messageForStudioError,
 } from '@/domain/studio-error.ts';
+import { ROLE_COPY } from '@/domain/unsaved-workspace.ts';
 import {
 	buildShareUrl,
 	describeWorkspaceSource,
@@ -25,6 +27,7 @@ const open = defineModel<boolean>({ default: false });
 const workspace = useWorkspaceStore();
 const runtime = useRuntimeStore();
 const toast = useToast();
+const { promptLeave } = useUnsavedWorkspace();
 const route = useRoute();
 const router = useRouter();
 const provider = ref<RemoteProvider>('github');
@@ -181,7 +184,10 @@ async function connect(): Promise<void> {
 		const token = runtime.isHosted
 			? ''
 			: link.source.kind === 'gitlab' ? form.gitlabToken.trim() : form.githubToken.trim();
-		await workspace.openWorkspaceLink(link, token);
+		const opened = await workspace.openWorkspaceLinkGuarded(link, promptLeave, token);
+		if (!opened) {
+			return;
+		}
 		toast.success(`Opened ${describeWorkspaceSource(link.source)}.`);
 		open.value = false;
 	}
@@ -205,7 +211,10 @@ async function retryGitlabConnection(): Promise<void> {
 async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 	connecting.value = true;
 	try {
-		await workspace.openMenuEntry(entry);
+		const opened = await workspace.openMenuEntryGuarded(entry, promptLeave);
+		if (!opened) {
+			return;
+		}
 		toast.success(`Opened ${entry.title}.`);
 		open.value = false;
 	}
@@ -218,7 +227,10 @@ async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 }
 
 async function useSample(): Promise<void> {
-	await workspace.loadSample();
+	const opened = await workspace.loadSampleGuarded(promptLeave);
+	if (!opened) {
+		return;
+	}
 	await router.replace({ query: {} });
 	toast.success('Loaded bundled sample workspace.');
 	open.value = false;
@@ -255,6 +267,7 @@ async function copyStudioLink(): Promise<void> {
 					v-if="runtime.isHosted"
 					class="text-body-2 mb-4"
 				>
+					{{ ROLE_COPY }}
 					Paste a GitLab or studio URL. Switching the instance URL uses that host’s
 					Power Platform connection — tokens stay in the connection, not in this app.
 					<strong>Save</strong> publishes the current workspace back to its branch.

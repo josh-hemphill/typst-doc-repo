@@ -10,6 +10,11 @@ import {
 	createDefaultTypstRuleProgram,
 	INVALID_TYPST_RULES_SAVE_MESSAGE,
 } from '@/domain/typst-rule-program.ts';
+import {
+	SAMPLE_LOCAL_ONLY_SAVE_HINT,
+	STALE_REMOTE_SAVE_HINT,
+} from '@/domain/unsaved-workspace.ts';
+import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import { useWorkspaceStore } from '@/stores/workspace.ts';
 
 vi.mock('@/adapters/github-workspace.ts', () => ({
@@ -175,6 +180,7 @@ describe('workspace store remotes', () => {
 		expect(store.source).toEqual({ kind: 'sample' });
 		expect(store.shareLink).toBeNull();
 		expect(store.files['docs/a.md']?.content).not.toBe('# Too late');
+		expect(store.saveDisabledReason).toBe(SAMPLE_LOCAL_ONLY_SAVE_HINT);
 	});
 
 	it('removes a cleared GitLab token so later Save cannot reuse it', async() => {
@@ -268,6 +274,12 @@ describe('workspace store remotes', () => {
 		expect(store.dirtyPaths).toEqual(['docs/a.md']);
 		expect(store.loadError).toMatch(/not available in the Code App/);
 		expect(store.loadError).toMatch(/Showing your local copy/);
+		expect(store.remoteUnreachable).toBe(true);
+		expect(store.canPublishSave).toBe(false);
+		expect(store.saveDisabledReason).toBe(STALE_REMOTE_SAVE_HINT);
+		store.allowStaleSave();
+		expect(store.canPublishSave).toBe(true);
+		expect(store.saveDisabledReason).toBeNull();
 	});
 
 	it('shows a cached dirty draft when the GitLab connector is missing', async() => {
@@ -293,6 +305,8 @@ describe('workspace store remotes', () => {
 		expect(store.dirtyPaths).toEqual(['docs/a.md']);
 		expect(store.loadError).toMatch(/not connected for gitlab.example.com/);
 		expect(store.loadError).toMatch(/Showing your local copy/);
+		expect(store.remoteUnreachable).toBe(true);
+		expect(store.canPublishSave).toBe(false);
 	});
 
 	it('does not remember a GitLab PAT when hosted connectors are enabled', async() => {
@@ -403,5 +417,81 @@ describe('workspace store typst rules', () => {
 		};
 		expect(written.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
 		expect(written.files['typst/rules.typ']?.content).toContain('#set page');
+	});
+});
+
+describe('workspace store unsaved guard', () => {
+	const handbook = { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' };
+	const other = { owner: 'acme', repo: 'other', ref: 'main', rootPath: 'workspace' };
+
+	function githubEntry(github: typeof handbook, title: string) {
+		const source = { kind: 'github' as const, github };
+		return {
+			key: workspaceCacheKey(source),
+			title,
+			subtitle: '',
+			kind: 'github' as const,
+			source,
+			dirtyCount: 0,
+		};
+	}
+
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+		setActivePinia(createPinia());
+		mockedLoadGithub.mockReset();
+		mockedWriteDirty.mockClear();
+	});
+
+	it('does not open another workspace when the leave prompt is cancelled', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Dirty');
+		mockedLoadGithub.mockClear();
+		const opened = await store.openMenuEntryGuarded(githubEntry(other, 'other'), async() => 'cancel');
+		expect(opened).toBe(false);
+		expect(mockedLoadGithub).not.toHaveBeenCalled();
+		expect(store.source).toEqual({ kind: 'github', github: handbook });
+		expect(store.files['docs/a.md']?.content).toBe('# Dirty');
+	});
+
+	it('saves then hops when the leave prompt returns save', async() => {
+		mockedLoadGithub
+			.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'))
+			.mockResolvedValueOnce(githubLoaded('other', '# Other'));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Dirty');
+		const opened = await store.openMenuEntryGuarded(githubEntry(other, 'other'), async() => 'save');
+		expect(opened).toBe(true);
+		expect(mockedWriteDirty).toHaveBeenCalledTimes(1);
+		expect(store.source).toEqual({ kind: 'github', github: other });
+		expect(store.files['docs/a.md']?.content).toBe('# Other');
+	});
+
+	it('discards without saving and hops when the prompt returns discard', async() => {
+		mockedLoadGithub
+			.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'))
+			.mockResolvedValueOnce(githubLoaded('other', '# Other'));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Dirty');
+		const opened = await store.openMenuEntryGuarded(githubEntry(other, 'other'), async() => 'discard');
+		expect(opened).toBe(true);
+		expect(mockedWriteDirty).not.toHaveBeenCalled();
+		expect(store.source).toEqual({ kind: 'github', github: other });
+	});
+
+	it('skips the prompt when opening the same workspace', async() => {
+		mockedLoadGithub.mockResolvedValue(githubLoaded('handbook', '# Remote'));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Dirty');
+		const prompt = vi.fn(async() => 'cancel' as const);
+		const opened = await store.openMenuEntryGuarded(githubEntry(handbook, 'handbook'), prompt);
+		expect(opened).toBe(true);
+		expect(prompt).not.toHaveBeenCalled();
 	});
 });
