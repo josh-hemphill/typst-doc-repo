@@ -13,6 +13,8 @@ export interface AppConfig {
 	};
 }
 
+export const SETUP_BANNER_STORAGE_KEY = 'typst-doc-studio.setup-banner-dismissed';
+
 export const appConfig: AppConfig = {
 	brand: {
 		name: 'Typst Doc Studio',

@@ -9,8 +9,15 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import ConnectRepoDialog from '@/components/ConnectRepoDialog.vue';
 import WorkspaceFileTree from '@/components/workspace/WorkspaceFileTree.vue';
 import { useToast } from '@/composables/use-toast';
-import { appConfig } from '@/config/app.config.ts';
+import { useUnsavedWorkspace } from '@/composables/use-unsaved-workspace';
+import { appConfig, SETUP_BANNER_STORAGE_KEY } from '@/config/app.config.ts';
 import { messageForStudioError } from '@/domain/studio-error.ts';
+import {
+	applyBeforeUnloadGuard,
+	COPY_LINK_DISABLED_HINT,
+	EXPORT_PDF_WAIT_HINT,
+	ROLE_COPY,
+} from '@/domain/unsaved-workspace.ts';
 import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import {
 	buildShareUrl,
@@ -29,13 +36,19 @@ const router = useRouter();
 const workspace = useWorkspaceStore();
 const runtime = useRuntimeStore();
 const toast = useToast();
+const { promptLeave, promptSaveReview } = useUnsavedWorkspace();
 const { status, lastError, compile, compileMode } = useTypstEngine();
 const drawerOpen = ref(false);
 const connectOpen = ref(false);
 const exporting = ref(false);
 const bootReady = ref(false);
+const setupBannerDismissed = ref(localStorage.getItem(SETUP_BANNER_STORAGE_KEY) === '1');
 
 const connectIcon = computed(() => workspace.source.kind === 'gitlab' ? '$gitlab' : '$github');
+const showSetupBanner = computed(() => appConfig.features.showSetupBanner && !setupBannerDismissed.value);
+const setupBannerText = computed(() => runtime.isHosted
+	? ROLE_COPY
+	: 'Local edits stay in this browser until you Save to GitHub or GitLab.');
 
 function workspaceIcon(kind: 'sample' | 'github' | 'gitlab'): string {
 	if (kind === 'gitlab') {
@@ -50,22 +63,42 @@ function workspaceIcon(kind: 'sample' | 'github' | 'gitlab'): string {
 const workspacesLabel = computed(() => runtime.isHosted ? 'Repos you have opened' : 'In this browser');
 
 const typstChip = computed(() => {
+	const modeTitle = compileMode.value === 'main'
+		? 'Typst compile mode: main thread'
+		: 'Typst compile mode: worker';
 	if (status.value === 'ready') {
-		const mainThread = compileMode.value === 'main';
 		return {
 			color: 'success',
-			text: mainThread ? 'Typst ready (main thread)' : 'Typst ready',
+			text: 'Preview ready',
 			icon: '$checkCircleOutline',
+			title: lastError.value ?? modeTitle,
 		};
 	}
-	if (status.value === 'loading') {
-		return { color: 'info', text: 'Typst loading…', icon: '$cloudDownloadOutline' };
+	if (status.value === 'loading' || status.value === 'idle') {
+		return { color: 'info', text: 'Preview loading', icon: '$cloudDownloadOutline', title: modeTitle };
 	}
 	if (status.value === 'error' || status.value === 'unavailable') {
-		return { color: 'error', text: 'Typst unavailable', icon: '$alertCircleOutline' };
+		return {
+			color: 'error',
+			text: 'Preview unavailable',
+			icon: '$alertCircleOutline',
+			title: lastError.value ?? modeTitle,
+		};
 	}
-	return { color: 'warning', text: 'Typst idle', icon: '$cloudDownloadOutline' };
+	return { color: 'warning', text: 'Preview loading', icon: '$cloudDownloadOutline', title: modeTitle };
 });
+
+const exportPdfTitle = computed(() => {
+	if (workspace.ruleProgramState.error) {
+		return workspace.ruleProgramState.error;
+	}
+	if (status.value !== 'ready') {
+		return EXPORT_PDF_WAIT_HINT;
+	}
+	return undefined;
+});
+
+const copyLinkTitle = computed(() => workspace.shareLink ? undefined : COPY_LINK_DISABLED_HINT);
 
 onMounted(async() => {
 	window.addEventListener('beforeunload', persistOnLeave);
@@ -103,7 +136,15 @@ onMounted(async() => {
 			connectOpen.value = true;
 		}
 	}
-	catch {
+	catch(error) {
+		const context = choice.kind === 'link'
+			? choice.link.source.kind
+			: choice.kind === 'recent'
+				? choice.recent.source.kind
+				: choice.kind === 'cached' && choice.cached.source.kind !== 'sample'
+					? choice.cached.source.kind
+					: 'generic';
+		toast.show(messageForStudioError(error, context), { color: 'error' });
 		connectOpen.value = true;
 	}
 	bootReady.value = true;
@@ -114,8 +155,9 @@ onUnmounted(() => {
 	window.removeEventListener('beforeunload', persistOnLeave);
 });
 
-function persistOnLeave(): void {
+function persistOnLeave(event: BeforeUnloadEvent): void {
 	workspace.persistLocalWorkspace();
+	applyBeforeUnloadGuard(event, workspace.isDirty);
 }
 
 watch(() => workspace.shareLink, () => {
@@ -132,19 +174,32 @@ function showStudioError(error: unknown, context: 'gitlab' | 'github' | 'typst' 
 	toast.show(messageForStudioError(error, context), { color: 'error' });
 }
 
+function dismissSetupBanner(): void {
+	setupBannerDismissed.value = true;
+	localStorage.setItem(SETUP_BANNER_STORAGE_KEY, '1');
+}
+
 async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 	try {
-		await workspace.openMenuEntry(entry);
-		toast.success(`Opened ${entry.title}.`);
+		const opened = await workspace.openMenuEntryGuarded(entry, promptLeave);
+		if (opened) {
+			toast.success(`Opened ${entry.title}.`);
+		}
 	}
 	catch(error) {
 		showStudioError(error, entry.kind === 'sample' ? 'generic' : entry.kind);
-		connectOpen.value = true;
 	}
 }
 
 async function saveWorkspace(): Promise<void> {
+	if (workspace.saveDisabledReason) {
+		return;
+	}
 	try {
+		const choice = await promptSaveReview();
+		if (choice !== 'save') {
+			return;
+		}
 		const count = await workspace.saveRemote();
 		const host = workspace.source.kind === 'gitlab' ? 'GitLab' : 'GitHub';
 		toast.success(`Saved ${count} file${count === 1 ? '' : 's'} to ${host}.`);
@@ -239,6 +294,9 @@ async function exportPdf(): Promise<void> {
 			/>
 			<v-app-bar-title>
 				{{ appConfig.brand.name }}
+				<div class="text-caption text-medium-emphasis text-wrap">
+					{{ appConfig.brand.tagline }}
+				</div>
 			</v-app-bar-title>
 			<v-chip
 				class="mr-2"
@@ -246,7 +304,7 @@ async function exportPdf(): Promise<void> {
 				:color="typstChip.color"
 				variant="tonal"
 				:prepend-icon="typstChip.icon"
-				:title="lastError ?? typstChip.text"
+				:title="typstChip.title"
 			>
 				{{ typstChip.text }}
 			</v-chip>
@@ -295,27 +353,27 @@ async function exportPdf(): Promise<void> {
 					/>
 					<v-list-item
 						title="Copy studio link"
-						subtitle="Send to reviewers and publishers"
+						:subtitle="workspace.shareLink ? 'Send to reviewers and publishers' : copyLinkTitle"
 						prepend-icon="$contentCopy"
 						:disabled="!workspace.shareLink"
 						@click="copyShareLink"
 					/>
 				</v-list>
 			</v-menu>
-			<v-btn
-				variant="text"
-				prepend-icon="$link"
-				aria-label="Copy workspace link"
-				:disabled="!workspace.shareLink"
-				@click="copyShareLink"
+			<v-chip
+				v-if="workspace.isDirty"
+				class="mr-2"
+				size="small"
+				color="warning"
+				variant="tonal"
 			>
-				Copy link
-			</v-btn>
+				Local changes · {{ workspace.dirtyPaths.length }}
+			</v-chip>
 			<v-btn
 				variant="text"
 				prepend-icon="$contentSaveOutline"
-				:disabled="!workspace.isDirty || !workspace.canSaveRemote || Boolean(workspace.saveBlockedReason)"
-				:title="workspace.saveBlockedReason ?? undefined"
+				:disabled="Boolean(workspace.saveDisabledReason)"
+				:title="workspace.saveDisabledReason ?? undefined"
 				:loading="workspace.saving"
 				@click="saveWorkspace"
 			>
@@ -328,7 +386,7 @@ async function exportPdf(): Promise<void> {
 				prepend-icon="$filePdfBox"
 				:loading="exporting"
 				:disabled="status !== 'ready' || Boolean(workspace.ruleProgramState.error)"
-				:title="workspace.ruleProgramState.error ?? undefined"
+				:title="exportPdfTitle"
 				@click="exportPdf"
 			>
 				Export PDF
@@ -336,9 +394,36 @@ async function exportPdf(): Promise<void> {
 		</v-app-bar>
 		<v-main>
 			<div
+				v-if="!bootReady"
+				class="d-flex justify-center pa-12"
+			>
+				<v-progress-circular
+					indeterminate
+					color="primary"
+					aria-label="Loading workspace"
+				/>
+			</div>
+			<div
+				v-else
 				id="main-content"
 				tabindex="-1"
 			>
+				<v-banner
+					v-if="showSetupBanner"
+					class="mb-0"
+					color="primary"
+					lines="one"
+				>
+					{{ setupBannerText }}
+					<template #actions>
+						<v-btn
+							variant="text"
+							@click="dismissSetupBanner"
+						>
+							Got it
+						</v-btn>
+					</template>
+				</v-banner>
 				<slot />
 			</div>
 		</v-main>

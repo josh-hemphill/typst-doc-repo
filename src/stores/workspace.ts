@@ -1,6 +1,7 @@
 import type { WorkspaceRecentsPort } from '@/adapters/dataverse-recents.ts';
 import type { GitlabConnectorBinding } from '@/config/gitlab-connector-bindings.ts';
 import type { TypstRuleProgram } from '@/domain/typst-rule-program.ts';
+import type { UnsavedLeaveChoice } from '@/domain/unsaved-workspace.ts';
 import type { CachedWorkspace } from '@/domain/workspace-cache.ts';
 import type { WorkspaceLink } from '@/domain/workspace-link.ts';
 import type {
@@ -44,6 +45,14 @@ import {
 	resolveTypstRuleProgram,
 } from '@/domain/typst-rule-program.ts';
 import {
+	CLEAN_SAVE_HINT,
+	confirmUnsavedLeave,
+	SAMPLE_LOCAL_ONLY_SAVE_HINT,
+	SAVING_HINT,
+	STALE_REMOTE_SAVE_HINT,
+
+} from '@/domain/unsaved-workspace.ts';
+import {
 	findCachedWorkspace,
 	localSnapshotForRefresh,
 	mergeRemoteIntoLocal,
@@ -73,6 +82,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	const activePath = ref<string | null>(null);
 	const loadError = ref<string | null>(null);
 	const cacheWarning = ref<string | null>(null);
+	const remoteUnreachable = ref(false);
+	const staleSaveConfirmed = ref(false);
 	const loading = ref(false);
 	const githubToken = ref(sessionStorage.getItem(GITHUB_TOKEN_KEY) ?? '');
 	const gitlabTokens = ref(parseGitlabTokenMap(
@@ -109,6 +120,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	const isDirty = computed(() => dirtyPaths.value.length > 0);
 	const activeKind = computed(() => (activePath.value ? getWorkspaceFileKind(activePath.value) : 'other'));
 	const canSaveRemote = computed(() => source.value.kind === 'github' || source.value.kind === 'gitlab');
+	const canPublishSave = computed(() => {
+		if (!canSaveRemote.value) {
+			return false;
+		}
+		return !remoteUnreachable.value || staleSaveConfirmed.value;
+	});
+	const remoteHostLabel = computed(() => {
+		const remote = toRemoteWorkspaceSource(source.value);
+		if (!remote) {
+			return null;
+		}
+		const host = remote.kind === 'gitlab' ? 'GitLab' : 'GitHub';
+		return `${host} ${describeWorkspaceSource(remote)}`;
+	});
 	const sourceLabel = computed(() => {
 		const remote = toRemoteWorkspaceSource(source.value);
 		const base = remote ? describeWorkspaceSource(remote) : 'Bundled sample';
@@ -145,6 +170,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			return null;
 		}
 		return INVALID_TYPST_RULES_SAVE_MESSAGE;
+	});
+	const saveDisabledReason = computed(() => {
+		if (saving.value) {
+			return SAVING_HINT;
+		}
+		if (saveBlockedReason.value) {
+			return saveBlockedReason.value;
+		}
+		if (!canSaveRemote.value) {
+			return SAMPLE_LOCAL_ONLY_SAVE_HINT;
+		}
+		if (remoteUnreachable.value && !staleSaveConfirmed.value) {
+			return STALE_REMOTE_SAVE_HINT;
+		}
+		if (!isDirty.value) {
+			return CLEAN_SAVE_HINT;
+		}
+		return null;
 	});
 
 	const previewMarkdown = computed(() => {
@@ -310,6 +353,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 				? loaded.manifest.entryMarkdown
 				: loaded.manifest.rulesBlocks;
 		loadError.value = null;
+		remoteUnreachable.value = false;
+		staleSaveConfirmed.value = false;
 		rememberRemote(loaded.source);
 		persistLocalWorkspace();
 		queueHostedRecentSync();
@@ -417,6 +462,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			}
 			const detail = classifyRemoteError(error, next.kind);
 			if (cached) {
+				remoteUnreachable.value = true;
+				staleSaveConfirmed.value = false;
 				loadError.value = `${detail} Showing your local copy; Save when the host is reachable.`;
 				queueHostedRecentSync();
 				return;
@@ -463,6 +510,78 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			source: entry.source,
 			file: fileForRemoteOpen(entry.source, entry.lastFilePath),
 		}, token);
+	}
+
+	async function openMenuEntryGuarded(
+		entry: WorkspaceMenuEntry,
+		prompt: () => Promise<UnsavedLeaveChoice>,
+		token?: string,
+	): Promise<boolean> {
+		const allowed = await confirmUnsavedLeave({
+			isDirty: isDirty.value,
+			sameWorkspace: workspaceCacheKey(source.value) === entry.key,
+			prompt,
+			save: async() => {
+				await saveRemote();
+			},
+		});
+		if (!allowed) {
+			return false;
+		}
+		await openMenuEntry(entry, token);
+		return true;
+	}
+
+	async function openWorkspaceLinkGuarded(
+		link: WorkspaceLink,
+		prompt: () => Promise<UnsavedLeaveChoice>,
+		token?: string,
+	): Promise<boolean> {
+		const allowed = await confirmUnsavedLeave({
+			isDirty: isDirty.value,
+			sameWorkspace: workspaceCacheKey(source.value) === workspaceCacheKey(link.source),
+			prompt,
+			save: async() => {
+				await saveRemote();
+			},
+		});
+		if (!allowed) {
+			return false;
+		}
+		await openWorkspaceLink(link, token);
+		return true;
+	}
+
+	async function loadSampleGuarded(
+		prompt: () => Promise<UnsavedLeaveChoice>,
+	): Promise<boolean> {
+		const allowed = await confirmUnsavedLeave({
+			isDirty: isDirty.value,
+			sameWorkspace: source.value.kind === 'sample',
+			prompt,
+			save: async() => {
+				await saveRemote();
+			},
+		});
+		if (!allowed) {
+			return false;
+		}
+		await loadSample();
+		return true;
+	}
+
+	async function retryRemoteWorkspace(): Promise<void> {
+		if (source.value.kind === 'github') {
+			await loadGithub(source.value.github);
+			return;
+		}
+		if (source.value.kind === 'gitlab') {
+			await loadGitlab(source.value.gitlab);
+		}
+	}
+
+	function allowStaleSave(): void {
+		staleSaveConfirmed.value = true;
 	}
 
 	async function openRecent(recent: WorkspaceRecentRecord, token?: string): Promise<void> {
@@ -709,6 +828,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		activeKind,
 		loadError,
 		cacheWarning,
+		remoteUnreachable,
+		staleSaveConfirmed,
 		recentsError,
 		loading,
 		saving,
@@ -722,6 +843,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		shareLink,
 		isDirty,
 		canSaveRemote,
+		canPublishSave,
+		remoteHostLabel,
+		saveDisabledReason,
 		ruleProgram,
 		ruleProgramState,
 		saveBlockedReason,
@@ -735,6 +859,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		openWorkspaceLink,
 		openCachedWorkspace,
 		openMenuEntry,
+		openMenuEntryGuarded,
+		openWorkspaceLinkGuarded,
+		loadSampleGuarded,
+		retryRemoteWorkspace,
+		allowStaleSave,
 		openRecent,
 		enableHostedRecents,
 		enableHostedGitlab,

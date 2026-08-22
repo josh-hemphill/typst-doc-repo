@@ -4,6 +4,10 @@ import { useDisplay } from 'vuetify';
 import TypstPreviewPane from '@/components/workspace/TypstPreviewPane.vue';
 import { useConfirmDialog } from '@/composables/use-confirm-dialog';
 import { EMPTY_TYPST_RULES_MESSAGE } from '@/domain/typst-rule-program.ts';
+import {
+	STALE_SAVE_ANYWAY_MESSAGE,
+	STALE_SAVE_ANYWAY_TITLE,
+} from '@/domain/unsaved-workspace.ts';
 import { workspaceFileEditorKey } from '@/domain/workspace-cache.ts';
 import { useWorkspaceStore } from '@/stores/workspace';
 
@@ -64,6 +68,29 @@ async function onResetRules(): Promise<void> {
 	workspace.resetRuleProgramToDefault();
 	showRulesSource.value = false;
 }
+
+async function retryRemote(): Promise<void> {
+	try {
+		await workspace.retryRemoteWorkspace();
+	}
+	catch {
+		// loadError is already set by the store.
+	}
+}
+
+async function onSaveLocalAnyway(): Promise<void> {
+	const confirmed = await confirm({
+		title: STALE_SAVE_ANYWAY_TITLE,
+		message: STALE_SAVE_ANYWAY_MESSAGE,
+		confirmText: 'Save local copy anyway',
+		cancelText: 'Keep Save disabled',
+		color: 'warning',
+	});
+	if (!confirmed) {
+		return;
+	}
+	workspace.allowStaleSave();
+}
 </script>
 
 <template>
@@ -74,10 +101,33 @@ async function onResetRules(): Promise<void> {
 		<v-alert
 			v-if="workspace.loadError"
 			class="mb-4"
-			type="error"
+			:type="workspace.remoteUnreachable ? 'warning' : 'error'"
 			variant="tonal"
 		>
-			{{ workspace.loadError }}
+			<p class="mb-0">
+				{{ workspace.loadError }}
+			</p>
+			<div
+				v-if="workspace.remoteUnreachable"
+				class="d-flex flex-wrap ga-2 mt-3"
+			>
+				<v-btn
+					variant="tonal"
+					color="primary"
+					prepend-icon="$refresh"
+					:loading="workspace.loading"
+					@click="retryRemote"
+				>
+					Retry connection
+				</v-btn>
+				<v-btn
+					v-if="!workspace.staleSaveConfirmed"
+					variant="text"
+					@click="onSaveLocalAnyway"
+				>
+					Save local copy anyway
+				</v-btn>
+			</div>
 		</v-alert>
 		<v-alert
 			v-if="workspace.cacheWarning"
