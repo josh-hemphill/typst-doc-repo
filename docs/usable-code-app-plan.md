@@ -324,6 +324,7 @@ Identity chip: Entra display name from `getContext()`. No admin persona switcher
 | Phase 0 spike                           | `deploy/PHASE0.md`, `deploy/CSP.md`                                                  |
 | Per-origin GitLab tokens                | `src/domain/gitlab-credentials.ts`                                                   |
 | Schema / connections                    | `deploy/connections.example.json`, `deploy/SCHEMA.md`                                |
+| Unmanaged pack recipe                   | `src/provisioning/solution-pack.ts`, `deploy/SOLUTION.md`                            |
 | CSP / admin                             | `deploy/CSP.md`, `deploy/README.md`                                                  |
 | PAC                                     | `power.config.json`, package scripts                                                 |
 
@@ -355,10 +356,10 @@ Unchanged on purpose: `src/domain/markdown-to-typst.ts`, `compose-typst-document
 
 ## 11. What to implement next
 
-Phases 0–5 are in-repo. Remaining work is tenant-side plus Phase 6 packaging:
+Phases 1–6 are in-repo. Remaining work is tenant-side:
 
-1. Phase 0 live spike: CSP + Typst WASM, custom GitLab connector, two origins, two-user ACL.
+1. Phase 0 live spike: CSP + Typst WASM, custom GitLab connector, two origins, two-user ACL. Paste real directive strings into `deploy/CSP.md`.
 2. `pa app add data-source` for Dataverse recents and the GitLab connector (generated clients stay stubs until then).
-3. Phase 6: unmanaged solution pack, harden `deploy/README.md` with the spike’s real CSP/connection names.
+3. Create the unmanaged solution in the environment, then `pac solution export` (commands in `deploy/SOLUTION.md`). Do not treat `deploy/generated/` metadata as an importable zip until that export exists.
 
-The hosted GitLab transport is `src/adapters/gitlab-connector.ts` via `src/adapters/remote-factory.ts`. PAT fields are hidden in the Code App. GitHub remotes stay standalone-only.
+The hosted GitLab transport is `src/adapters/gitlab-connector.ts` via `src/adapters/remote-factory.ts`. PAT fields are hidden in the Code App. GitHub remotes stay standalone-only. `POWER_APPS_COLLAPSE_ENGINES=1` collapses engine JS if CSP blocks dynamic import.

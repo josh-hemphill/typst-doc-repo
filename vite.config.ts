@@ -5,9 +5,10 @@ import { powerApps } from '@microsoft/power-apps-vite/plugin';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import vuetify from 'vite-plugin-vuetify';
+import { engineChunkName } from './src/config/engine-chunks.ts';
 
-const ENGINE_CHUNK_RE = /[/\\](?:blockly|@milkdown|@myriaddreamin)[/\\]/;
 const powerAppsBuild = process.env.POWER_APPS === '1';
+const collapseEngines = process.env.POWER_APPS_COLLAPSE_ENGINES === '1';
 const configuredBase = process.env.VITE_BASE || '/';
 const basePath = powerAppsBuild ? './' : configuredBase;
 
@@ -38,19 +39,7 @@ export default defineConfig({
 		rollupOptions: {
 			output: {
 				manualChunks(id) {
-					if (ENGINE_CHUNK_RE.test(id)) {
-						if (id.includes('blockly')) {
-							return 'engine-blockly';
-						}
-						if (id.includes('@milkdown')) {
-							return 'engine-milkdown';
-						}
-						return 'engine-typst';
-					}
-					if (id.includes('vuetify')) {
-						return 'vuetify';
-					}
-					return undefined;
+					return engineChunkName(id, collapseEngines);
 				},
 			},
 		},
@@ -71,9 +60,11 @@ export default defineConfig({
 				'src/adapters/remote-factory.ts',
 				'src/config/runtime-config.ts',
 				'src/config/gitlab-connector-bindings.ts',
+				'src/config/engine-chunks.ts',
 				'src/provisioning/connection-config.ts',
 				'src/provisioning/dataverse-schema.ts',
 				'src/provisioning/write-artifacts.ts',
+				'src/provisioning/solution-pack.ts',
 			],
 			thresholds: {
 				lines: 80,
