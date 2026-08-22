@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import TypstPreviewPane from './TypstPreviewPane.vue';
 
 const engine = vi.hoisted(() => ({
-	status: { value: 'ready' as 'idle' | 'loading' | 'ready' },
+	status: { value: 'ready' },
 	lastError: { value: null as string | null },
 	compile: vi.fn(),
 }));
