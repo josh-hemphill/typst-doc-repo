@@ -50,6 +50,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	invalidateVisualMount();
 	void destroyVisualEditor();
 });
 
@@ -66,7 +67,10 @@ watch(() => props.modelValue, (value) => {
 
 watch(sourceMode, async(isSource) => {
 	if (isSource) {
-		sourceText.value = assemble(bodyText.value);
+		invalidateVisualMount();
+		const latestBody = visualEditor?.getMarkdown() ?? bodyText.value;
+		bodyText.value = latestBody;
+		emitAssembled(latestBody);
 		return;
 	}
 	applyDocument(sourceText.value);
@@ -131,8 +135,19 @@ function onSourceInput(value: string): void {
 }
 
 function onVisualMarkdown(markdown: string): void {
+	if (sourceMode.value) {
+		return;
+	}
 	bodyText.value = markdown;
 	emitAssembled(markdown);
+}
+
+function invalidateVisualMount(): void {
+	visualMountGeneration += 1;
+}
+
+function canKeepVisualMount(generation: number): boolean {
+	return generation === visualMountGeneration && Boolean(host.value) && !sourceMode.value;
 }
 
 async function destroyVisualEditor(): Promise<void> {
@@ -149,20 +164,20 @@ async function mountVisualEditor(): Promise<void> {
 	}
 	const generation = ++visualMountGeneration;
 	await destroyVisualEditor();
-	if (generation !== visualMountGeneration || !host.value) {
+	if (!canKeepVisualMount(generation) || !host.value) {
 		return;
 	}
 	try {
-		visualEditor = await createVisualEditor({
+		const editor = await createVisualEditor({
 			root: host.value,
 			defaultValue: bodyText.value,
 			onMarkdown: onVisualMarkdown,
 		});
-		if (generation !== visualMountGeneration) {
-			await visualEditor.destroy();
-			visualEditor = null;
+		if (!canKeepVisualMount(generation)) {
+			await editor.destroy();
 			return;
 		}
+		visualEditor = editor;
 		loadError.value = null;
 	}
 	catch(error) {
@@ -176,15 +191,27 @@ async function mountVisualEditor(): Promise<void> {
 }
 
 async function syncVisualBody(body: string): Promise<void> {
+	if (sourceMode.value) {
+		return;
+	}
 	if (!visualEditor) {
 		await mountVisualEditor();
 		return;
 	}
+	const generation = ++visualMountGeneration;
+	const editor = visualEditor;
 	try {
-		await visualEditor.replaceBody(body);
+		await editor.replaceBody(body);
 	}
 	catch {
+		if (generation !== visualMountGeneration) {
+			return;
+		}
 		await mountVisualEditor();
+		return;
+	}
+	if (generation !== visualMountGeneration && visualEditor !== editor) {
+		await editor.destroy();
 	}
 }
 </script>

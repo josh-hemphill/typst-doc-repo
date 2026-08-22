@@ -6,6 +6,7 @@ import type { InjectionKey } from 'vue';
 export interface MarkdownVisualEditor {
 	destroy: () => Promise<unknown> | void;
 	replaceBody: (markdown: string) => Promise<void>;
+	getMarkdown: () => string;
 }
 
 export type CreateMarkdownVisualEditor = (input: {
@@ -25,6 +26,8 @@ export const createCrepeVisualEditor: CreateMarkdownVisualEditor = async(input) 
 	type CrepeInstance = InstanceType<typeof Crepe>;
 	let instance: CrepeInstance | null = null;
 	let applyingExternal = false;
+	let remountGeneration = 0;
+	let lastMarkdown = input.defaultValue;
 
 	async function mount(defaultValue: string): Promise<void> {
 		applyingExternal = true;
@@ -36,15 +39,25 @@ export const createCrepeVisualEditor: CreateMarkdownVisualEditor = async(input) 
 			next.on((listener) => {
 				listener.markdownUpdated((_ctx, markdown) => {
 					if (!applyingExternal) {
+						lastMarkdown = markdown;
 						input.onMarkdown(markdown);
 					}
 				});
 			});
 			await next.create();
 			instance = next;
+			lastMarkdown = next.getMarkdown();
 		}
 		finally {
 			applyingExternal = false;
+		}
+	}
+
+	async function discardInstance(): Promise<void> {
+		const current = instance;
+		instance = null;
+		if (current) {
+			await current.destroy();
 		}
 	}
 
@@ -52,19 +65,22 @@ export const createCrepeVisualEditor: CreateMarkdownVisualEditor = async(input) 
 
 	return {
 		async destroy() {
-			const current = instance;
-			instance = null;
-			if (current) {
-				await current.destroy();
-			}
+			remountGeneration += 1;
+			await discardInstance();
 		},
 		async replaceBody(markdown) {
-			const current = instance;
-			instance = null;
-			if (current) {
-				await current.destroy();
+			const generation = ++remountGeneration;
+			await discardInstance();
+			if (generation !== remountGeneration) {
+				return;
 			}
 			await mount(markdown);
+			if (generation !== remountGeneration) {
+				await discardInstance();
+			}
+		},
+		getMarkdown() {
+			return instance?.getMarkdown() ?? lastMarkdown;
 		},
 	};
 };

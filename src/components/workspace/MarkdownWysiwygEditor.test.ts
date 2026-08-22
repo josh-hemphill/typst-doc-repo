@@ -57,6 +57,7 @@ function createVisualEditorHarness(overrides: Partial<MarkdownVisualEditor> = {}
 		return {
 			destroy: overrides.destroy ?? (async() => {}),
 			replaceBody,
+			getMarkdown: overrides.getMarkdown ?? (() => captured.defaultValue ?? ''),
 		};
 	};
 	return { createVisualEditor, replaceBody, captured };
@@ -156,5 +157,70 @@ date: 2026-08-21
 
 		await wrapper.get('textarea').setValue('# Hello from source\n');
 		expect(lastEmittedMarkdown(wrapper)).toBe('# Hello from source\n');
+	});
+
+	it('flushes Crepe markdown when entering source mode and ignores later visual updates', async() => {
+		const { createVisualEditor, captured } = createVisualEditorHarness({
+			getMarkdown: () => '## Latest visual\n',
+		});
+		const wrapper = mountEditor(releaseNotes, createVisualEditor);
+		await flushPromises();
+
+		await wrapper.get('button').trigger('click');
+		await flushPromises();
+		const source = wrapper.get('textarea').element as HTMLTextAreaElement;
+		expect(source.value.startsWith('---\n')).toBe(true);
+		expect(source.value).toContain('## Latest visual');
+
+		await wrapper.get('textarea').setValue('# typed in source\n');
+		captured.onMarkdown?.('## stale visual\n');
+		await flushPromises();
+
+		expect(lastEmittedMarkdown(wrapper)).toBe('# typed in source\n');
+		expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('# typed in source\n');
+	});
+
+	it('destroys a Crepe instance that finishes mounting after unmount', async() => {
+		let finishCreate: ((editor: MarkdownVisualEditor) => void) | undefined;
+		const destroy = vi.fn(async() => {});
+		const createVisualEditor: CreateMarkdownVisualEditor = () => new Promise((resolve) => {
+			finishCreate = resolve;
+		});
+		const wrapper = mountEditor(releaseNotes, createVisualEditor);
+		await flushPromises();
+		expect(finishCreate).toBeDefined();
+
+		await wrapper.unmount();
+		finishCreate?.({
+			destroy,
+			replaceBody: async() => {},
+			getMarkdown: () => '',
+		});
+		await flushPromises();
+
+		expect(destroy).toHaveBeenCalled();
+	});
+
+	it('destroys a Crepe instance that finishes mounting after source mode is enabled', async() => {
+		let finishCreate: ((editor: MarkdownVisualEditor) => void) | undefined;
+		const destroy = vi.fn(async() => {});
+		const createVisualEditor: CreateMarkdownVisualEditor = () => new Promise((resolve) => {
+			finishCreate = resolve;
+		});
+		const wrapper = mountEditor(releaseNotes, createVisualEditor);
+		await flushPromises();
+
+		await wrapper.get('button').trigger('click');
+		await flushPromises();
+		finishCreate?.({
+			destroy,
+			replaceBody: async() => {},
+			getMarkdown: () => '## late mount\n',
+		});
+		await flushPromises();
+
+		expect(destroy).toHaveBeenCalled();
+		await wrapper.get('textarea').setValue('# typed in source\n');
+		expect(lastEmittedMarkdown(wrapper)).toBe('# typed in source\n');
 	});
 });
