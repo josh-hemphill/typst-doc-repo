@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	createDefaultManifest,
 	getWorkspaceFileKind,
+	gitlabOriginHost,
 	joinWorkspacePath,
 	normalizeGitlabOrigin,
 	normalizeWorkspacePath,
@@ -17,6 +18,7 @@ describe('workspace-model', () => {
 		expect(toWorkspaceRelative('workspace', 'workspace')).toBe('');
 		expect(normalizeGitlabOrigin('')).toBe('https://gitlab.com');
 		expect(normalizeGitlabOrigin('gitlab.example.com/api/v4')).toBe('https://gitlab.example.com');
+		expect(gitlabOriginHost('https://GitLab.Example.com/api/v4')).toBe('gitlab.example.com');
 	});
 
 	it('classifies editor kinds', () => {

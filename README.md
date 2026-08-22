@@ -77,6 +77,8 @@ Do not set `POWER_APPS=1` on the Pages job. The plugin throws if `power.config.j
 
 Hosted recents use a user-owned Dataverse table (`tds_workspacerecent`). Until `pa app add data-source --connector dataverse --table tds_workspacerecent` generates `src/generated/services/WorkspaceRecentService.ts`, the hosted list is empty and the connect dialog opens. Dirty drafts stay in this browser’s `localStorage`.
 
+Hosted GitLab I/O uses the custom connector, not a PAT in the UI. After `pa app add data-source` for the GitLab connector, set `VITE_GITLAB_CONNECTOR_HOST` (or register extra origins in `src/config/gitlab-connector-bindings.ts`). GitHub remotes remain standalone-only.
+
 ## Who it is for
 
 Three roles share one studio URL. Tokens never go in the link.
@@ -108,14 +110,16 @@ Writes update dirty files on the connected branch (GitHub Contents API, or GitLa
 
 ### Hosted GitLab
 
-Enter the instance origin (`https://gitlab.com` or `https://gitlab.example.com`) and the full project path, including subgroups (`group/sub/project`). The studio calls `{origin}/api/v4` from the browser.
+Enter the instance origin (`https://gitlab.com` or `https://gitlab.example.com`) and the full project path, including subgroups (`group/sub/project`).
 
-GitLab.com usually allows that CORS request. Self-hosted instances often do not. Either:
+**Standalone** (`pnpm dev`, GitLab Pages): the studio calls `{origin}/api/v4` from the browser. GitLab.com usually allows that CORS request. Self-hosted instances often do not. Either:
 
 1. Allow this app's origin in the GitLab CORS configuration, or
 2. Put `/api/v4` behind a same-origin reverse proxy and set `VITE_GITLAB_API_BASE_URL` (see `.env.example`).
 
 A personal access token with `read_repository` and `write_repository` (or `api`) is enough. **Each GitLab instance has its own token** in this browser session; hopping from gitlab.com to a self-hosted host does not overwrite the other token.
+
+**Code App:** the browser does not call GitLab. Generated connector services proxy through Power Platform. Tokens stay in per-origin connections. The connect dialog hides PAT fields and reports whether a connection exists for the current host.
 
 ### GitLab Pages
 

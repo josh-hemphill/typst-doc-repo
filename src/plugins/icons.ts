@@ -17,6 +17,7 @@ import {
 	mdiLanguageMarkdownOutline,
 	mdiLink,
 	mdiPuzzleOutline,
+	mdiRefresh,
 } from '@mdi/js';
 
 export const appIconAliases = {
@@ -38,6 +39,7 @@ export const appIconAliases = {
 	languageMarkdownOutline: mdiLanguageMarkdownOutline,
 	link: mdiLink,
 	puzzleOutline: mdiPuzzleOutline,
+	refresh: mdiRefresh,
 } as const;
 
 export type AppIconAlias = keyof typeof appIconAliases;

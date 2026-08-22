@@ -15,6 +15,7 @@ interface ImportMetaEnv {
 	readonly VITE_POWER_APPS_HOST?: string;
 	readonly VITE_DATAVERSE_PREFIX?: string;
 	readonly VITE_DATAVERSE_OPTION_VALUE_PREFIX?: string;
+	readonly VITE_GITLAB_CONNECTOR_HOST?: string;
 }
 
 interface ImportMeta {

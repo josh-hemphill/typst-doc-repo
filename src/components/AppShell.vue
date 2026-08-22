@@ -10,6 +10,7 @@ import ConnectRepoDialog from '@/components/ConnectRepoDialog.vue';
 import WorkspaceFileTree from '@/components/workspace/WorkspaceFileTree.vue';
 import { useToast } from '@/composables/use-toast';
 import { appConfig } from '@/config/app.config.ts';
+import { messageForStudioError } from '@/domain/studio-error.ts';
 import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import {
 	buildShareUrl,
@@ -70,6 +71,7 @@ onMounted(async() => {
 	window.addEventListener('beforeunload', persistOnLeave);
 	const host = await runtime.ensureResolved();
 	if (host.kind === 'hosted') {
+		workspace.enableHostedGitlab();
 		const naming = resolveDataverseNaming(import.meta.env);
 		await workspace.enableHostedRecents(createWorkspaceRecentsPort({
 			hosted: true,
@@ -126,13 +128,17 @@ function syncShareQuery(): void {
 	void router.replace({ query: workspaceShareQuery(workspace.shareLink) });
 }
 
+function showStudioError(error: unknown, context: 'gitlab' | 'github' | 'typst' | 'generic'): void {
+	toast.show(messageForStudioError(error, context), { color: 'error' });
+}
+
 async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 	try {
 		await workspace.openMenuEntry(entry);
 		toast.success(`Opened ${entry.title}.`);
 	}
 	catch(error) {
-		toast.show(error instanceof Error ? error.message : String(error), { color: 'error' });
+		showStudioError(error, entry.kind === 'sample' ? 'generic' : entry.kind);
 		connectOpen.value = true;
 	}
 }
@@ -144,7 +150,10 @@ async function saveWorkspace(): Promise<void> {
 		toast.success(`Saved ${count} file${count === 1 ? '' : 's'} to ${host}.`);
 	}
 	catch(error) {
-		toast.show(error instanceof Error ? error.message : String(error), { color: 'error' });
+		const context = workspace.source.kind === 'gitlab'
+			? 'gitlab'
+			: workspace.source.kind === 'github' ? 'github' : 'generic';
+		showStudioError(error, context);
 	}
 }
 
@@ -179,7 +188,7 @@ async function exportPdf(): Promise<void> {
 		toast.success('Downloaded PDF.');
 	}
 	catch(error) {
-		toast.show(error instanceof Error ? error.message : String(error), { color: 'error' });
+		showStudioError(error, 'typst');
 	}
 	finally {
 		exporting.value = false;
