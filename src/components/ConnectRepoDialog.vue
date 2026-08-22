@@ -10,7 +10,12 @@ import {
 	parseWorkspaceInput,
 	parseWorkspaceQuery,
 } from '@/domain/workspace-link.ts';
-import { DEFAULT_GITLAB_ORIGIN, DEFAULT_WORKSPACE_REF } from '@/domain/workspace-model.ts';
+import {
+	GITHUB_HOSTED_MESSAGE,
+	connectorMissingMessage,
+	messageForStudioError,
+} from '@/domain/studio-error.ts';
+import { DEFAULT_GITLAB_ORIGIN, DEFAULT_WORKSPACE_REF, gitlabOriginHost } from '@/domain/workspace-model.ts';
 import { useRuntimeStore } from '@/stores/runtime';
 import { useWorkspaceStore } from '@/stores/workspace';
 
@@ -23,10 +28,6 @@ const toast = useToast();
 const route = useRoute();
 const router = useRouter();
 const provider = ref<RemoteProvider>('github');
-const providerItems = [
-	{ title: 'GitHub', value: 'github' },
-	{ title: 'GitLab (gitlab.com or self-hosted)', value: 'gitlab' },
-] as const;
 const repoUrl = ref('');
 const form = reactive({
 	owner: '',
@@ -40,6 +41,17 @@ const form = reactive({
 });
 const connecting = ref(false);
 const recentsLabel = computed(() => runtime.isHosted ? 'Repos you have opened' : 'In this browser');
+const originHost = computed(() => gitlabOriginHost(form.origin));
+const gitlabConnectionReady = computed(() => workspace.hasGitlabConnector(form.origin));
+const providerItems = computed(() => {
+	if (runtime.isHosted) {
+		return [{ title: 'GitLab (gitlab.com or self-hosted)', value: 'gitlab' }];
+	}
+	return [
+		{ title: 'GitHub', value: 'github' },
+		{ title: 'GitLab (gitlab.com or self-hosted)', value: 'gitlab' },
+	];
+});
 
 function workspaceIcon(kind: 'sample' | 'github' | 'gitlab'): string {
 	if (kind === 'gitlab') {
@@ -90,12 +102,22 @@ watch(open, (isOpen) => {
 	}
 	const fromQuery = parseWorkspaceQuery(route.query);
 	const stored = workspace.readStoredRemote();
+	if (runtime.isHosted) {
+		provider.value = 'gitlab';
+	}
 	if (fromQuery) {
-		applyLink(fromQuery);
-		repoUrl.value = buildShareUrl(window.location, fromQuery);
+		if (rejectHostedGithub(fromQuery)) {
+			repoUrl.value = buildShareUrl(window.location, fromQuery);
+		}
+		else {
+			applyLink(fromQuery);
+			repoUrl.value = buildShareUrl(window.location, fromQuery);
+		}
 	}
 	else if (stored?.kind === 'gitlab' || stored?.kind === 'github') {
-		applyLink({ source: stored });
+		if (!rejectHostedGithub({ source: stored })) {
+			applyLink({ source: stored });
+		}
 		repoUrl.value = '';
 	}
 	form.githubToken = workspace.githubToken;
@@ -108,10 +130,22 @@ watch(() => form.origin, (origin) => {
 
 watch(repoUrl, (value) => {
 	const parsed = parseWorkspaceInput(value);
-	if (parsed) {
-		applyLink(parsed);
+	if (!parsed) {
+		return;
 	}
+	if (runtime.isHosted && parsed.source.kind === 'github') {
+		return;
+	}
+	applyLink(parsed);
 });
+
+function rejectHostedGithub(link: WorkspaceLink): boolean {
+	if (!runtime.isHosted || link.source.kind !== 'github') {
+		return false;
+	}
+	toast.show(GITHUB_HOSTED_MESSAGE, { color: 'error' });
+	return true;
+}
 
 function applyLink(link: WorkspaceLink): void {
 	if (link.source.kind === 'gitlab') {
@@ -129,25 +163,43 @@ function applyLink(link: WorkspaceLink): void {
 	form.rootPath = link.source.github.rootPath;
 }
 
+function showRemoteError(error: unknown, kind: 'github' | 'gitlab' | 'generic'): void {
+	toast.show(messageForStudioError(error, kind), { color: 'error' });
+}
+
 async function connect(): Promise<void> {
 	const link = formLink.value;
 	if (!link) {
 		toast.show('Paste a repository URL or fill in the host details.', { color: 'error' });
 		return;
 	}
+	if (rejectHostedGithub(link)) {
+		return;
+	}
 	connecting.value = true;
 	try {
-		const token = link.source.kind === 'gitlab' ? form.gitlabToken.trim() : form.githubToken.trim();
+		const token = runtime.isHosted
+			? ''
+			: link.source.kind === 'gitlab' ? form.gitlabToken.trim() : form.githubToken.trim();
 		await workspace.openWorkspaceLink(link, token);
 		toast.success(`Opened ${describeWorkspaceSource(link.source)}.`);
 		open.value = false;
 	}
 	catch(error) {
-		toast.show(error instanceof Error ? error.message : String(error), { color: 'error' });
+		showRemoteError(error, link.source.kind);
 	}
 	finally {
 		connecting.value = false;
 	}
+}
+
+async function retryGitlabConnection(): Promise<void> {
+	workspace.refreshGitlabConnectors();
+	if (workspace.hasGitlabConnector(form.origin)) {
+		toast.success(`GitLab connection ready for ${originHost.value}.`);
+		return;
+	}
+	toast.show(connectorMissingMessage(originHost.value), { color: 'warning' });
 }
 
 async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
@@ -158,7 +210,7 @@ async function openMenu(entry: WorkspaceMenuEntry): Promise<void> {
 		open.value = false;
 	}
 	catch(error) {
-		toast.show(error instanceof Error ? error.message : String(error), { color: 'error' });
+		showRemoteError(error, entry.kind === 'sample' ? 'generic' : entry.kind);
 	}
 	finally {
 		connecting.value = false;
@@ -199,7 +251,18 @@ async function copyStudioLink(): Promise<void> {
 				Open a workspace
 			</v-card-title>
 			<v-card-text>
-				<p class="text-body-2 mb-4">
+				<p
+					v-if="runtime.isHosted"
+					class="text-body-2 mb-4"
+				>
+					Paste a GitLab or studio URL. Switching the instance URL uses that host’s
+					Power Platform connection — tokens stay in the connection, not in this app.
+					<strong>Save</strong> publishes the current workspace back to its branch.
+				</p>
+				<p
+					v-else
+					class="text-body-2 mb-4"
+				>
 					Developers send a studio or GitHub/GitLab URL. You can hop between
 					unrelated projects and GitLab instances; each instance keeps its own
 					token in this browser session. <strong>Save</strong> publishes the
@@ -246,6 +309,29 @@ async function copyStudioLink(): Promise<void> {
 						persistent-hint
 						autocomplete="off"
 					/>
+					<v-alert
+						v-if="runtime.isHosted"
+						class="mt-4"
+						:type="gitlabConnectionReady ? 'success' : 'warning'"
+						variant="tonal"
+					>
+						<div class="d-flex align-center flex-wrap ga-2">
+							<span>
+								{{ gitlabConnectionReady
+									? `GitLab connection ready for ${originHost}.`
+									: `GitLab connection is not connected for ${originHost}. Create a connection for that instance in Power Apps, then retry. This app cannot open consent.` }}
+							</span>
+							<v-btn
+								size="small"
+								variant="text"
+								prepend-icon="$refresh"
+								aria-label="Retry GitLab connection"
+								@click="retryGitlabConnection"
+							>
+								Retry
+							</v-btn>
+						</div>
+					</v-alert>
 				</template>
 				<v-text-field
 					v-model="form.ref"
@@ -264,7 +350,7 @@ async function copyStudioLink(): Promise<void> {
 					autocomplete="off"
 				/>
 				<v-text-field
-					v-if="provider === 'github'"
+					v-if="provider === 'github' && !runtime.isHosted"
 					v-model="form.githubToken"
 					class="mt-4"
 					label="GitHub token"
@@ -274,7 +360,7 @@ async function copyStudioLink(): Promise<void> {
 					autocomplete="off"
 				/>
 				<v-text-field
-					v-else
+					v-else-if="provider === 'gitlab' && !runtime.isHosted"
 					v-model="form.gitlabToken"
 					class="mt-4"
 					label="GitLab personal access token"

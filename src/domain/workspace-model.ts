@@ -61,6 +61,13 @@ export function normalizeGitlabOrigin(raw: string): string {
 	return value;
 }
 
+/**
+ * Hostname of a GitLab origin, used to match Power Platform connections.
+ */
+export function gitlabOriginHost(origin: string): string {
+	return new URL(normalizeGitlabOrigin(origin)).host.toLowerCase();
+}
+
 export type WorkspaceSource
 	= | { kind: 'sample' }
 		| { kind: 'github'; github: GithubWorkspaceRef }

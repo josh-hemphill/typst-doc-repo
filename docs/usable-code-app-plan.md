@@ -355,11 +355,10 @@ Unchanged on purpose: `src/domain/markdown-to-typst.ts`, `compose-typst-document
 
 ## 11. What to implement next
 
-The next code slice that moves the needle without waiting on tenant access:
+Phases 0–5 are in-repo. Remaining work is tenant-side plus Phase 6 packaging:
 
-1. Extract `WorkspaceRemote` and pagination-by-length; keep fetch adapters green.
-2. Typst main-thread fallback when `Worker` construction fails.
-3. `runtime-config` + host-context timeout so `pnpm dev` stays standalone.
-4. Connector OpenAPI checked in under `deploy/connectors/` so an admin can `pac connector create` during Phase 0.
+1. Phase 0 live spike: CSP + Typst WASM, custom GitLab connector, two origins, two-user ACL.
+2. `pa app add data-source` for Dataverse recents and the GitLab connector (generated clients stay stubs until then).
+3. Phase 6: unmanaged solution pack, harden `deploy/README.md` with the spike’s real CSP/connection names.
 
-After the CSP + connector spike succeeds, swap the GitLab transport in hosted mode (Phase 4). Phase 2–3 packaging and Dataverse recents are in-repo; the generated Dataverse client stays a stub until `pa app add data-source`.
+The hosted GitLab transport is `src/adapters/gitlab-connector.ts` via `src/adapters/remote-factory.ts`. PAT fields are hidden in the Code App. GitHub remotes stay standalone-only.

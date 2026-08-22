@@ -1,4 +1,5 @@
 import type { WorkspaceRecentsPort } from '@/adapters/dataverse-recents.ts';
+import type { GitlabConnectorBinding } from '@/config/gitlab-connector-bindings.ts';
 import type { TypstRuleProgram } from '@/domain/typst-rule-program.ts';
 import type { CachedWorkspace } from '@/domain/workspace-cache.ts';
 import type { WorkspaceLink } from '@/domain/workspace-link.ts';
@@ -13,13 +14,20 @@ import type { WorkspaceMenuEntry, WorkspaceRecentRecord } from '@/domain/workspa
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { createNoopRecentsPort } from '@/adapters/dataverse-recents.ts';
-import { createGithubApi } from '@/adapters/github-api.ts';
 import { loadGithubWorkspace } from '@/adapters/github-workspace.ts';
-import { createGitlabApi } from '@/adapters/gitlab-api.ts';
 import { loadGitlabWorkspace } from '@/adapters/gitlab-workspace.ts';
+import {
+	createGithubWorkspaceRemote,
+	createGitlabWorkspaceRemote,
+} from '@/adapters/remote-factory.ts';
 import { loadSampleWorkspace } from '@/adapters/sample-workspace.ts';
 import { writeDirtyWorkspaceFiles } from '@/adapters/workspace-remote.ts';
 import { appConfig } from '@/config/app.config.ts';
+import {
+	findGitlabConnectorBinding,
+	resolveGitlabConnectorBindings,
+} from '@/config/gitlab-connector-bindings.ts';
+import { messageForStudioError } from '@/domain/studio-error.ts';
 import { composeTypstDocument } from '@/domain/compose-typst-document.ts';
 import {
 	GITLAB_TOKENS_STORAGE_KEY,
@@ -75,6 +83,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	const hostedRecents = ref<WorkspaceRecentRecord[]>([]);
 	const recentsHosted = ref(false);
 	const recentsError = ref<string | null>(null);
+	const gitlabHosted = ref(false);
+	const gitlabBindings = ref<GitlabConnectorBinding[]>([]);
 	const markdownDir = ref('docs');
 	const rulesBlocksPath = ref('typst/rules.blocks.json');
 	const rulesTypstPath = ref('typst/rules.typ');
@@ -331,13 +341,40 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		await openRemote({ kind: 'gitlab', gitlab: normalized }, token ?? gitlabTokenFor(normalized.origin));
 	}
 
+	function gitlabRemoteOptions(token?: string) {
+		return {
+			hosted: gitlabHosted.value,
+			bindings: gitlabBindings.value,
+			token,
+			baseUrl: import.meta.env.VITE_GITLAB_API_BASE_URL,
+		};
+	}
+
+	function githubRemoteOptions(token?: string) {
+		return {
+			hosted: gitlabHosted.value,
+			token,
+			baseUrl: import.meta.env.VITE_GITHUB_API_BASE_URL,
+		};
+	}
+
+	function classifyRemoteError(error: unknown, kind: 'github' | 'gitlab'): string {
+		return messageForStudioError(error, kind);
+	}
+
 	async function openRemote(next: Extract<WorkspaceSource, { kind: 'github' } | { kind: 'gitlab' }>, token: string): Promise<void> {
 		persistLocalWorkspace();
+		const githubRemote = next.kind === 'github'
+			? createGithubWorkspaceRemote(githubRemoteOptions(token))
+			: null;
+		const gitlabRemote = next.kind === 'gitlab'
+			? createGitlabWorkspaceRemote(next.gitlab.origin, gitlabRemoteOptions(token))
+			: null;
 		const generation = beginOpen();
 		if (next.kind === 'github') {
 			rememberToken(GITHUB_TOKEN_KEY, githubToken, token);
 		}
-		else {
+		else if (!gitlabHosted.value) {
 			rememberGitlabToken(next.gitlab.origin, token);
 		}
 		const cached = findCachedWorkspace(cachedWorkspaces.value, next);
@@ -349,11 +386,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			const loaded = next.kind === 'github'
 				? await loadGithubWorkspace({
 						github: next.github,
+						remote: githubRemote ?? undefined,
 						token,
 						baseUrl: import.meta.env.VITE_GITHUB_API_BASE_URL,
 					})
 				: await loadGitlabWorkspace({
 						gitlab: next.gitlab,
+						remote: gitlabRemote ?? undefined,
 						token,
 						baseUrl: import.meta.env.VITE_GITLAB_API_BASE_URL,
 					});
@@ -367,7 +406,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			if (!isCurrentOpen(generation)) {
 				return;
 			}
-			const detail = error instanceof Error ? error.message : String(error);
+			const detail = classifyRemoteError(error, next.kind);
 			if (cached) {
 				loadError.value = `${detail} Showing your local copy; Save when the host is reachable.`;
 				queueHostedRecentSync();
@@ -433,6 +472,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 			return undefined;
 		}
 		return preferredRecentFile({ fallback });
+	}
+
+	function enableHostedGitlab(
+		bindings: readonly GitlabConnectorBinding[] = resolveGitlabConnectorBindings(),
+	): void {
+		gitlabHosted.value = true;
+		gitlabBindings.value = [...bindings];
+	}
+
+	function refreshGitlabConnectors(
+		bindings: readonly GitlabConnectorBinding[] = resolveGitlabConnectorBindings(),
+	): void {
+		gitlabBindings.value = [...bindings];
+	}
+
+	function hasGitlabConnector(origin: string): boolean {
+		return Boolean(findGitlabConnectorBinding(gitlabBindings.value, origin));
 	}
 
 	async function enableHostedRecents(port: WorkspaceRecentsPort): Promise<void> {
@@ -525,10 +581,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
 	async function saveGithubFiles(github: GithubWorkspaceRef): Promise<number> {
 		const result = await writeDirtyWorkspaceFiles({
-			remote: createGithubApi({
-				token: githubToken.value,
-				baseUrl: import.meta.env.VITE_GITHUB_API_BASE_URL,
-			}),
+			remote: createGithubWorkspaceRemote(githubRemoteOptions(githubToken.value)),
 			ref: github,
 			rootPath: github.rootPath,
 			files: files.value,
@@ -543,10 +596,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
 	async function saveGitlabFiles(gitlab: GitlabWorkspaceRef): Promise<number> {
 		const result = await writeDirtyWorkspaceFiles({
-			remote: createGitlabApi({
-				token: gitlabTokenFor(gitlab.origin),
-				baseUrl: import.meta.env.VITE_GITLAB_API_BASE_URL,
-			}),
+			remote: createGitlabWorkspaceRemote(gitlab.origin, gitlabRemoteOptions(gitlabTokenFor(gitlab.origin))),
 			ref: gitlab,
 			rootPath: gitlab.rootPath,
 			files: files.value,
@@ -622,6 +672,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		openMenuEntry,
 		openRecent,
 		enableHostedRecents,
+		enableHostedGitlab,
+		refreshGitlabConnectors,
+		hasGitlabConnector,
 		selectFile,
 		updateFile,
 		updateRuleProgram,

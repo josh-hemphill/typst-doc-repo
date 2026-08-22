@@ -199,18 +199,48 @@ describe('workspace store remotes', () => {
 		expect(store.activePath).toBe('typst/rules.blocks.json');
 	});
 
-	it('opens the Dataverse last file when this browser has no local copy', async() => {
-		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
+	it('throws hosted GitHub and missing-connector errors before calling loaders', async() => {
 		const store = useWorkspaceStore();
-		await store.openRecent({
-			title: 'handbook',
-			source: {
-				kind: 'github',
-				github: { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' },
+		store.enableHostedGitlab([]);
+		await expect(store.loadGithub({
+			owner: 'acme',
+			repo: 'handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		})).rejects.toThrow(/not available in the Code App/);
+		expect(mockedLoadGithub).not.toHaveBeenCalled();
+
+		await expect(store.loadGitlab({
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		})).rejects.toThrow(/not connected for gitlab.example.com/);
+		expect(mockedLoadGitlab).not.toHaveBeenCalled();
+	});
+
+	it('does not remember a GitLab PAT when hosted connectors are enabled', async() => {
+		mockedLoadGitlab.mockResolvedValue(gitlabLoaded('# Remote'));
+		const store = useWorkspaceStore();
+		store.enableHostedGitlab([{
+			originHost: 'gitlab.example.com',
+			client: {
+				ListTree: vi.fn(),
+				GetFile: vi.fn(),
+				PutFile: vi.fn(),
+				PostFile: vi.fn(),
 			},
-			lastFilePath: 'typst/rules.blocks.json',
-			lastOpenedAt: 1,
-		});
-		expect(store.activePath).toBe('typst/rules.blocks.json');
+		}]);
+		await store.loadGitlab({
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		}, 'glpat-secret');
+		expect(store.gitlabTokenFor('https://gitlab.example.com')).toBe('');
+		expect(sessionStorage.getItem(GITLAB_TOKENS_STORAGE_KEY)).toBeNull();
+		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(true);
+		store.refreshGitlabConnectors([]);
+		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(false);
 	});
 });

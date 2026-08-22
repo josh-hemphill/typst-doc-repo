@@ -20,7 +20,7 @@ Pages CI keeps using `pnpm build` with `VITE_BASE`. The Power Apps Vite plugin i
 ## Files
 
 | Path                            | Purpose                                         |
-| ------------------------------- | ----------------------------------------------- |
+| -------------------------------- | ----------------------------------------------- |
 | `connections.example.json`      | Publisher, solution, GitLab instance list       |
 | `connections.json`              | Your real profile (**gitignored**)              |
 | `SCHEMA.md`                     | One user-owned `workspacerecent` table          |
@@ -44,6 +44,18 @@ That overwrites `src/generated/services/WorkspaceRecentService.ts`. Until that e
 
 Dirty Markdown/Typst drafts stay in `localStorage`. Recents reopen from Git, then overlay this browser’s dirty copy if present.
 
+## GitLab custom connector
+
+Import [`connectors/gitlab-repository/`](./connectors/gitlab-repository/) with `pac connector create`. Users create **one connection per GitLab origin** (`gitlabOriginHost` + `PRIVATE-TOKEN`). Then:
+
+```bash
+pnpm exec pa app add data-source --connector <gitlab-connector>
+```
+
+That overwrites `src/generated/services/GitlabRepositoryService.ts`. Set `VITE_GITLAB_CONNECTOR_HOST` to that hostname (see `.env.example`), or register extra clients in `src/config/gitlab-connector-bindings.ts`. Do not bind one connection to every host.
+
+In the hosted Code App, PAT fields are hidden. Switching the instance URL selects that host’s connection. Retry re-reads bindings; it cannot open Power Platform consent. GitHub remotes stay standalone-only.
+
 ## Code App scripts
 
 PAC samples assume npm. This repo wraps `pnpm exec pa`:
@@ -55,5 +67,3 @@ PAC samples assume npm. This repo wraps `pnpm exec pa`:
 | `pnpm power:push` | `POWER_APPS=1 pnpm build && pa app push`           |
 
 Do not import the Power Apps SDK on localhost. Host detection uses `powerapps.com` / `powerplatform.com` / Dynamics, or `VITE_POWER_APPS_HOST=1`.
-
-GitLab connector wiring is Phase 4. PAT fields remain visible until Phase 5.
