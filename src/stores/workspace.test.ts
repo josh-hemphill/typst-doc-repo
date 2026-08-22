@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRecentsPort } from '@/adapters/dataverse-recents.ts';
 import { loadGithubWorkspace } from '@/adapters/github-workspace.ts';
 import { loadGitlabWorkspace } from '@/adapters/gitlab-workspace.ts';
+import { writeDirtyWorkspaceFiles } from '@/adapters/workspace-remote.ts';
 import { GITLAB_TOKENS_STORAGE_KEY } from '@/domain/gitlab-credentials.ts';
+import {
+	createDefaultTypstRuleProgram,
+	INVALID_TYPST_RULES_SAVE_MESSAGE,
+} from '@/domain/typst-rule-program.ts';
 import { useWorkspaceStore } from '@/stores/workspace.ts';
 
 vi.mock('@/adapters/github-workspace.ts', () => ({
@@ -15,8 +20,20 @@ vi.mock('@/adapters/gitlab-workspace.ts', () => ({
 	loadGitlabWorkspace: vi.fn(),
 }));
 
+vi.mock('@/adapters/workspace-remote.ts', async(importOriginal) => {
+	const actual = await importOriginal<typeof import('@/adapters/workspace-remote.ts')>();
+	return {
+		...actual,
+		writeDirtyWorkspaceFiles: vi.fn(async(input) => ({
+			count: input.dirtyPaths.length,
+			files: input.files,
+		})),
+	};
+});
+
 const mockedLoadGithub = vi.mocked(loadGithubWorkspace);
 const mockedLoadGitlab = vi.mocked(loadGitlabWorkspace);
+const mockedWriteDirty = vi.mocked(writeDirtyWorkspaceFiles);
 
 function createDeferred<T>(): {
 	promise: Promise<T>;
@@ -32,7 +49,12 @@ function createDeferred<T>(): {
 	return { promise, resolve, reject };
 }
 
-function githubLoaded(repo: string, markdown: string): LoadedWorkspace {
+function githubLoaded(
+	repo: string,
+	markdown: string,
+	rulesJson = '{}\n',
+	rulesTypst = '',
+): LoadedWorkspace {
 	return {
 		source: {
 			kind: 'github',
@@ -48,8 +70,8 @@ function githubLoaded(repo: string, markdown: string): LoadedWorkspace {
 		},
 		files: [
 			{ path: 'docs/a.md', content: markdown, sha: `${repo}-md` },
-			{ path: 'typst/rules.blocks.json', content: '{}\n', sha: `${repo}-blocks` },
-			{ path: 'typst/rules.typ', content: '', sha: `${repo}-typ` },
+			{ path: 'typst/rules.blocks.json', content: rulesJson, sha: `${repo}-blocks` },
+			{ path: 'typst/rules.typ', content: rulesTypst, sha: `${repo}-typ` },
 		],
 	};
 }
@@ -88,6 +110,7 @@ describe('workspace store remotes', () => {
 		setActivePinia(createPinia());
 		mockedLoadGithub.mockReset();
 		mockedLoadGitlab.mockReset();
+		mockedWriteDirty.mockClear();
 	});
 
 	it('ignores a slower earlier hop after a newer workspace opens', async() => {
@@ -287,5 +310,90 @@ describe('workspace store remotes', () => {
 		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(true);
 		store.refreshGitlabConnectors([]);
 		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(false);
+	});
+});
+
+describe('workspace store typst rules', () => {
+	const handbook = { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' };
+	const brokenRules = '{not json';
+	const defaultRulesJson = `${JSON.stringify(createDefaultTypstRuleProgram(), null, '\t')}\n`;
+
+	beforeEach(() => {
+		localStorage.clear();
+		sessionStorage.clear();
+		setActivePinia(createPinia());
+		mockedLoadGithub.mockReset();
+		mockedWriteDirty.mockClear();
+	});
+
+	it('keeps malformed rules JSON visible and does not dirty the workspace', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote', brokenRules));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		expect(store.ruleProgramState.program).toBeNull();
+		expect(store.ruleProgramState.usedDefault).toBe(false);
+		expect(store.ruleProgramState.error).toMatch(/not valid JSON/);
+		expect(store.dirtyPaths).toEqual([]);
+		expect(store.files['typst/rules.blocks.json']?.content).toBe(brokenRules);
+		expect(store.composedTypst.typst).toBe('');
+		expect(store.composedTypst.diagnostics[0]).toMatch(/not valid JSON/);
+		store.updateRuleProgram(createDefaultTypstRuleProgram());
+		expect(store.files['typst/rules.blocks.json']?.content).toBe(brokenRules);
+		expect(store.dirtyPaths).toEqual([]);
+	});
+
+	it('blocks Save while dirty rules are invalid and allows reset', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote', brokenRules));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Edited');
+		expect(store.saveBlockedReason).toBeNull();
+		await expect(store.saveRemote()).resolves.toBeGreaterThan(0);
+
+		store.updateRulesSource('{still broken');
+		expect(store.saveBlockedReason).toBe(INVALID_TYPST_RULES_SAVE_MESSAGE);
+		await expect(store.saveRemote()).rejects.toThrow(INVALID_TYPST_RULES_SAVE_MESSAGE);
+		expect(mockedWriteDirty).toHaveBeenCalledTimes(1);
+
+		store.resetRuleProgramToDefault();
+		expect(store.ruleProgramState.error).toBeNull();
+		expect(store.ruleProgramState.program).toEqual(createDefaultTypstRuleProgram());
+		expect(store.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
+		expect(store.files['typst/rules.typ']?.content).toContain('#set page');
+		expect(store.dirtyPaths).toEqual(expect.arrayContaining([
+			'typst/rules.blocks.json',
+			'typst/rules.typ',
+		]));
+		expect(store.saveBlockedReason).toBeNull();
+	});
+
+	it('regenerates Typst and persists defaults when rules JSON is cleared', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded(
+			'handbook',
+			'# Remote',
+			defaultRulesJson,
+			'// stale committed rules',
+		));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateRulesSource('   \n');
+		expect(store.ruleProgramState.usedDefault).toBe(true);
+		expect(store.ruleProgramState.error).toBeNull();
+		expect(store.files['typst/rules.blocks.json']?.content).toBe('   \n');
+		expect(store.files['typst/rules.typ']?.content).toContain('#set page');
+		expect(store.dirtyPaths).toEqual(expect.arrayContaining([
+			'typst/rules.blocks.json',
+			'typst/rules.typ',
+		]));
+		expect(store.saveBlockedReason).toBeNull();
+
+		await expect(store.saveRemote()).resolves.toBeGreaterThan(0);
+		expect(store.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
+		expect(store.files['typst/rules.typ']?.content).toContain('#set page');
+		const written = mockedWriteDirty.mock.calls.at(-1)?.[0] as {
+			files: Record<string, { content: string }>;
+		};
+		expect(written.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
+		expect(written.files['typst/rules.typ']?.content).toContain('#set page');
 	});
 });

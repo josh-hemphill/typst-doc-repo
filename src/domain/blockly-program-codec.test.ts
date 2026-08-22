@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { programFromBlockly, programToBlockly } from './blockly-program-codec.ts';
+import {
+	IncompleteBlocklyGraphError,
+	isIncompleteBlocklyGraph,
+	programFromBlockly,
+	programToBlockly,
+} from './blockly-program-codec.ts';
 import { createDefaultTypstRuleProgram } from './typst-rule-program.ts';
 
 describe('blockly-program-codec', () => {
@@ -33,5 +38,13 @@ describe('blockly-program-codec', () => {
 		expect(() => programFromBlockly({
 			blocks: { blocks: [{ type: 'typst_program', inputs: { STACK: { block: { type: 'nope' } } } }] },
 		})).toThrow(/Unknown Blockly block type/);
+	});
+
+	it('treats a missing stack as an incomplete graph', () => {
+		expect(() => programFromBlockly({
+			blocks: { blocks: [{ type: 'typst_program' }] },
+		})).toThrow(IncompleteBlocklyGraphError);
+		expect(isIncompleteBlocklyGraph(new IncompleteBlocklyGraphError('Typst program stack is empty.'))).toBe(true);
+		expect(isIncompleteBlocklyGraph(new Error('Unknown Blockly block type "nope".'))).toBe(false);
 	});
 });

@@ -64,6 +64,16 @@ export interface TypstRuleProgram {
 	statements: TypstRuleStatement[];
 }
 
+export interface TypstRuleProgramState {
+	program: TypstRuleProgram | null;
+	error: string | null;
+	usedDefault: boolean;
+}
+
+export const EMPTY_TYPST_RULES_MESSAGE = 'No rules file yet; using defaults until you Save.';
+export const INVALID_TYPST_RULES_SAVE_MESSAGE
+	= 'Typst rules are invalid. Fix the JSON or reset to the default program before Save.';
+
 const IDENTIFIER_RE = /^[A-Z_][\w-]*$/i;
 
 /**
@@ -115,7 +125,34 @@ export function createDefaultTypstRuleProgram(): TypstRuleProgram {
 }
 
 /**
- * Parses a committed Blockly IR document, falling back to the default program.
+ * Resolves committed rules JSON without silently replacing parse errors.
+ */
+export function resolveTypstRuleProgram(raw: string | undefined): TypstRuleProgramState {
+	if (raw === undefined || raw.trim().length === 0) {
+		return {
+			program: createDefaultTypstRuleProgram(),
+			error: null,
+			usedDefault: true,
+		};
+	}
+	try {
+		return {
+			program: parseTypstRuleProgram(raw),
+			error: null,
+			usedDefault: false,
+		};
+	}
+	catch(error) {
+		return {
+			program: null,
+			error: error instanceof Error ? error.message : String(error),
+			usedDefault: false,
+		};
+	}
+}
+
+/**
+ * Parses a committed Blockly IR document.
  */
 export function parseTypstRuleProgram(raw: string): TypstRuleProgram {
 	let parsed: unknown;
