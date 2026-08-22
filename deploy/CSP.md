@@ -18,6 +18,6 @@ Notes:
 - Prefer fixing `worker-src` so Typst stays off the UI thread. The engine already falls back to **main-thread** compile when `new Worker` throws or workers are missing (shell chip: `Typst ready (main thread)`).
 - Hosted Git I/O goes through the connector proxy. Do **not** add GitLab origins to `connect-src` for the Code App path.
 - Each GitLab instance is a separate connection; CSP does not replace forge ACLs.
-- If dynamic `import()` of engine chunks is blocked, collapse Typst/Blockly/Milkdown chunks rather than putting WASM in the eager shell.
+- If dynamic `import()` of engine chunks is blocked, rebuild with `POWER_APPS_COLLAPSE_ENGINES=1` (`pnpm power:push:csp`). Typst, Blockly, and Milkdown then share one JS chunk. WASM stays a separate asset and must not be inlined into the eager shell.
 
 Admin path (names vary): Power Platform admin center → Environment → Settings → Security → Content Security Policy (Code Apps / `PowerApps_CSPConfigCodeApps`).

@@ -19,6 +19,7 @@
 		"vite.config.ts",
 		"scripts/**/*.ts",
 		"scripts/**/*.mjs",
-		"src/provisioning/**/*.ts"
+		"src/provisioning/**/*.ts",
+		"src/config/engine-chunks.ts"
 	]
 }

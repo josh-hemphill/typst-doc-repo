@@ -9,3 +9,5 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const paths = await writeProvisionArtifacts(repoRoot);
 console.log(`Wrote ${paths.schemaPath}`);
 console.log(`Wrote ${paths.rolesPath}`);
+console.log(`Wrote ${paths.solutionPath}`);
+console.log(`Wrote ${paths.manifestPath}`);

@@ -22,6 +22,7 @@
 		"power:init": "pa app init --display-name \"Typst Doc Studio\"",
 		"power:run": "POWER_APPS=1 pa app run",
 		"power:push": "POWER_APPS=1 pnpm build && pa app push",
+		"power:push:csp": "POWER_APPS=1 POWER_APPS_COLLAPSE_ENGINES=1 pnpm build && pa app push",
 		"provision": "node --experimental-strip-types scripts/provision.ts"
 	},
 	"dependencies": {

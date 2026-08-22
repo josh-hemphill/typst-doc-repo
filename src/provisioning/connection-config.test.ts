@@ -38,4 +38,24 @@ describe('loadConnectionConfig', () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	});
+
+	it('falls back to connections.example.json when connections.json is missing', async() => {
+		const root = await mkdtemp(join(tmpdir(), 'tds-config-'));
+		try {
+			await mkdir(join(root, 'deploy'), { recursive: true });
+			await writeFile(join(root, 'deploy', 'connections.example.json'), JSON.stringify({
+				gitlabInstances: [{
+					name: 'example',
+					origin: 'https://gitlab.example.com',
+					host: 'gitlab.example.com',
+				}],
+			}));
+			const loaded = await loadConnectionConfig(root);
+			expect(loaded.gitlabInstances).toHaveLength(1);
+			expect(loaded.publisher.prefix).toBe('tds');
+		}
+		finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 });
