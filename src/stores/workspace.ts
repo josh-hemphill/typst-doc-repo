@@ -593,13 +593,25 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	function updateRulesSource(raw: string): void {
 		upsertFile(rulesBlocksPath.value, raw);
 		const resolved = resolveTypstRuleProgram(raw);
-		if (resolved.program && !resolved.usedDefault) {
+		if (resolved.program) {
 			upsertFile(rulesTypstPath.value, generateTypstFromProgram(resolved.program).source);
 		}
 	}
 
 	function resetRuleProgramToDefault(): void {
 		updateRuleProgram(createDefaultTypstRuleProgram(), { force: true });
+	}
+
+	/** Writes the default program when Save would otherwise publish empty rules JSON. */
+	function persistDefaultRulesIfSourceEmpty(): void {
+		if (!dirtyPaths.value.includes(rulesBlocksPath.value)) {
+			return;
+		}
+		const resolved = ruleProgramState.value;
+		if (!resolved.usedDefault || !resolved.program) {
+			return;
+		}
+		updateRuleProgram(resolved.program, { force: true });
 	}
 
 	async function saveRemote(): Promise<number> {
@@ -609,6 +621,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		if (saveBlockedReason.value) {
 			throw new Error(saveBlockedReason.value);
 		}
+		persistDefaultRulesIfSourceEmpty();
 		saving.value = true;
 		try {
 			const count = source.value.kind === 'gitlab'

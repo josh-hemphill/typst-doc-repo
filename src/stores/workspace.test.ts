@@ -49,7 +49,12 @@ function createDeferred<T>(): {
 	return { promise, resolve, reject };
 }
 
-function githubLoaded(repo: string, markdown: string, rulesJson = '{}\n'): LoadedWorkspace {
+function githubLoaded(
+	repo: string,
+	markdown: string,
+	rulesJson = '{}\n',
+	rulesTypst = '',
+): LoadedWorkspace {
 	return {
 		source: {
 			kind: 'github',
@@ -66,7 +71,7 @@ function githubLoaded(repo: string, markdown: string, rulesJson = '{}\n'): Loade
 		files: [
 			{ path: 'docs/a.md', content: markdown, sha: `${repo}-md` },
 			{ path: 'typst/rules.blocks.json', content: rulesJson, sha: `${repo}-blocks` },
-			{ path: 'typst/rules.typ', content: '', sha: `${repo}-typ` },
+			{ path: 'typst/rules.typ', content: rulesTypst, sha: `${repo}-typ` },
 		],
 	};
 }
@@ -360,5 +365,35 @@ describe('workspace store typst rules', () => {
 			'typst/rules.typ',
 		]));
 		expect(store.saveBlockedReason).toBeNull();
+	});
+
+	it('regenerates Typst and persists defaults when rules JSON is cleared', async() => {
+		mockedLoadGithub.mockResolvedValueOnce(githubLoaded(
+			'handbook',
+			'# Remote',
+			defaultRulesJson,
+			'// stale committed rules',
+		));
+		const store = useWorkspaceStore();
+		await store.loadGithub(handbook);
+		store.updateRulesSource('   \n');
+		expect(store.ruleProgramState.usedDefault).toBe(true);
+		expect(store.ruleProgramState.error).toBeNull();
+		expect(store.files['typst/rules.blocks.json']?.content).toBe('   \n');
+		expect(store.files['typst/rules.typ']?.content).toContain('#set page');
+		expect(store.dirtyPaths).toEqual(expect.arrayContaining([
+			'typst/rules.blocks.json',
+			'typst/rules.typ',
+		]));
+		expect(store.saveBlockedReason).toBeNull();
+
+		await expect(store.saveRemote()).resolves.toBeGreaterThan(0);
+		expect(store.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
+		expect(store.files['typst/rules.typ']?.content).toContain('#set page');
+		const written = mockedWriteDirty.mock.calls.at(-1)?.[0] as {
+			files: Record<string, { content: string }>;
+		};
+		expect(written.files['typst/rules.blocks.json']?.content).toBe(defaultRulesJson);
+		expect(written.files['typst/rules.typ']?.content).toContain('#set page');
 	});
 });
