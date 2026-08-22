@@ -76,6 +76,7 @@ const vuetifyStubs = {
 	VListSubheader: { template: '<div><slot /></div>' },
 	VDivider: { template: '<hr>' },
 	VBanner: { template: '<div><slot /><slot name="actions" /></div>' },
+	VTooltip: { template: '<div><slot /><slot name="activator" :props="{}" /></div>' },
 };
 
 describe('appShell boot', () => {

@@ -369,28 +369,51 @@ async function exportPdf(): Promise<void> {
 			>
 				Local changes · {{ workspace.dirtyPaths.length }}
 			</v-chip>
-			<v-btn
-				variant="text"
-				prepend-icon="$contentSaveOutline"
-				:disabled="Boolean(workspace.saveDisabledReason)"
-				:title="workspace.saveDisabledReason ?? undefined"
-				:loading="workspace.saving"
-				@click="saveWorkspace"
+			<v-tooltip
+				:text="workspace.saveDisabledReason ?? ''"
+				:disabled="!workspace.saveDisabledReason"
+				location="bottom"
 			>
-				Save
-			</v-btn>
-			<v-btn
-				class="mr-2"
-				color="primary"
-				variant="flat"
-				prepend-icon="$filePdfBox"
-				:loading="exporting"
-				:disabled="status !== 'ready' || Boolean(workspace.ruleProgramState.error)"
-				:title="exportPdfTitle"
-				@click="exportPdf"
+				<template #activator="{ props: saveTooltipProps }">
+					<span
+						v-bind="saveTooltipProps"
+						class="d-inline-block"
+					>
+						<v-btn
+							variant="text"
+							prepend-icon="$contentSaveOutline"
+							:disabled="Boolean(workspace.saveDisabledReason)"
+							:loading="workspace.saving"
+							@click="saveWorkspace"
+						>
+							Save
+						</v-btn>
+					</span>
+				</template>
+			</v-tooltip>
+			<v-tooltip
+				:text="exportPdfTitle ?? ''"
+				:disabled="!exportPdfTitle"
+				location="bottom"
 			>
-				Export PDF
-			</v-btn>
+				<template #activator="{ props: exportTooltipProps }">
+					<span
+						v-bind="exportTooltipProps"
+						class="d-inline-block mr-2"
+					>
+						<v-btn
+							color="primary"
+							variant="flat"
+							prepend-icon="$filePdfBox"
+							:loading="exporting"
+							:disabled="status !== 'ready' || Boolean(workspace.ruleProgramState.error)"
+							@click="exportPdf"
+						>
+							Export PDF
+						</v-btn>
+					</span>
+				</template>
+			</v-tooltip>
 		</v-app-bar>
 		<v-main>
 			<div

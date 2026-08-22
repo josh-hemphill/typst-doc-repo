@@ -10,6 +10,10 @@ import {
 	createDefaultTypstRuleProgram,
 	INVALID_TYPST_RULES_SAVE_MESSAGE,
 } from '@/domain/typst-rule-program.ts';
+import {
+	SAMPLE_LOCAL_ONLY_SAVE_HINT,
+	STALE_REMOTE_SAVE_HINT,
+} from '@/domain/unsaved-workspace.ts';
 import { workspaceCacheKey } from '@/domain/workspace-cache.ts';
 import { useWorkspaceStore } from '@/stores/workspace.ts';
 
@@ -176,6 +180,7 @@ describe('workspace store remotes', () => {
 		expect(store.source).toEqual({ kind: 'sample' });
 		expect(store.shareLink).toBeNull();
 		expect(store.files['docs/a.md']?.content).not.toBe('# Too late');
+		expect(store.saveDisabledReason).toBe(SAMPLE_LOCAL_ONLY_SAVE_HINT);
 	});
 
 	it('removes a cleared GitLab token so later Save cannot reuse it', async() => {
@@ -271,8 +276,10 @@ describe('workspace store remotes', () => {
 		expect(store.loadError).toMatch(/Showing your local copy/);
 		expect(store.remoteUnreachable).toBe(true);
 		expect(store.canPublishSave).toBe(false);
+		expect(store.saveDisabledReason).toBe(STALE_REMOTE_SAVE_HINT);
 		store.allowStaleSave();
 		expect(store.canPublishSave).toBe(true);
+		expect(store.saveDisabledReason).toBeNull();
 	});
 
 	it('shows a cached dirty draft when the GitLab connector is missing', async() => {
