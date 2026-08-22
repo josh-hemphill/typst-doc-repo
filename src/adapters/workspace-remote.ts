@@ -2,10 +2,10 @@ import type { LoadedWorkspace, WorkspaceFile, WorkspaceSource } from '@/domain/w
 import {
 	joinWorkspacePath,
 	normalizeWorkspacePath,
-	parseWorkspaceManifest,
 	toWorkspaceRelative,
 	WORKSPACE_MANIFEST_FILE,
 } from '@/domain/workspace-model.ts';
+import { parseWorkspaceManifest } from '@/domain/workspace-program.ts';
 
 export interface WorkspaceRemoteFile {
 	path: string;

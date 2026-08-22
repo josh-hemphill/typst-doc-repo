@@ -129,33 +129,6 @@ export function getWorkspaceFileKind(path: string): WorkspaceFileKind {
 }
 
 /**
- * Parses and validates a workspace.json document.
- */
-export function parseWorkspaceManifest(raw: string): WorkspaceManifest {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(raw) as unknown;
-	}
-	catch {
-		throw new Error('workspace.json is not valid JSON.');
-	}
-	if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-		throw new Error('workspace.json must be an object.');
-	}
-	const record = parsed as Record<string, unknown>;
-	const title = readRequiredString(record, 'title');
-	return {
-		title,
-		description: readOptionalString(record, 'description'),
-		markdownDir: readOptionalString(record, 'markdownDir') ?? DEFAULT_MARKDOWN_DIR,
-		typstDir: readOptionalString(record, 'typstDir') ?? DEFAULT_TYPST_DIR,
-		entryMarkdown: readOptionalString(record, 'entryMarkdown') ?? joinWorkspacePath(DEFAULT_MARKDOWN_DIR, 'index.md'),
-		rulesBlocks: readOptionalString(record, 'rulesBlocks') ?? joinWorkspacePath(DEFAULT_TYPST_DIR, RULES_BLOCKS_FILE),
-		rulesTypst: readOptionalString(record, 'rulesTypst') ?? joinWorkspacePath(DEFAULT_TYPST_DIR, RULES_TYPST_FILE),
-	};
-}
-
-/**
  * Creates the default manifest used by the bundled sample workspace.
  */
 export function createDefaultManifest(title = 'Documentation'): WorkspaceManifest {
@@ -168,24 +141,4 @@ export function createDefaultManifest(title = 'Documentation'): WorkspaceManifes
 		rulesBlocks: joinWorkspacePath(DEFAULT_TYPST_DIR, RULES_BLOCKS_FILE),
 		rulesTypst: joinWorkspacePath(DEFAULT_TYPST_DIR, RULES_TYPST_FILE),
 	};
-}
-
-function readRequiredString(record: Record<string, unknown>, key: string): string {
-	const value = record[key];
-	if (typeof value !== 'string' || value.trim().length === 0) {
-		throw new Error(`workspace.json is missing required string "${key}".`);
-	}
-	return value.trim();
-}
-
-function readOptionalString(record: Record<string, unknown>, key: string): string | undefined {
-	const value = record[key];
-	if (value === undefined || value === null) {
-		return undefined;
-	}
-	if (typeof value !== 'string') {
-		throw new TypeError(`workspace.json field "${key}" must be a string.`);
-	}
-	const trimmed = value.trim();
-	return trimmed.length > 0 ? trimmed : undefined;
 }

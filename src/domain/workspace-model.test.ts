@@ -6,9 +6,9 @@ import {
 	joinWorkspacePath,
 	normalizeGitlabOrigin,
 	normalizeWorkspacePath,
-	parseWorkspaceManifest,
 	toWorkspaceRelative,
 } from './workspace-model.ts';
+import { parseWorkspaceManifest } from './workspace-program.ts';
 
 describe('workspace-model', () => {
 	it('normalizes mixed path separators', () => {
