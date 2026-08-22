@@ -128,7 +128,7 @@ describe('appShell boot', () => {
 		await flushPromises();
 		expect(useToast().message.value).toBe(REMOTE_NOT_FOUND_MESSAGE);
 		expect(wrapper.get('[data-testid="connect-dialog"]').text()).toContain('connect');
-		expect(wrapper.get('#main-content').exists()).toBe(true);
+		expect(wrapper.get('#main-content').text()).toBeTruthy();
 		wrapper.unmount();
 	});
 });
