@@ -33,6 +33,13 @@ export function workspaceCacheKey(source: WorkspaceSource): string {
 }
 
 /**
+ * Vue instance key so the same relative path in another workspace remounts the editor.
+ */
+export function workspaceFileEditorKey(source: WorkspaceSource, path: string | null): string {
+	return `${workspaceCacheKey(source)}:${path ?? ''}`;
+}
+
+/**
  * Human-readable label for a cached workspace.
  */
 export function describeCachedWorkspace(entry: CachedWorkspace): string {

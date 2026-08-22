@@ -10,6 +10,7 @@ import {
 	parseWorkspaceCache,
 	upsertCachedWorkspace,
 	workspaceCacheKey,
+	workspaceFileEditorKey,
 } from './workspace-cache.ts';
 
 const githubSource = {
@@ -40,6 +41,17 @@ describe('workspace cache', () => {
 		expect(describeCachedWorkspace(snapshot())).toBe('acme/handbook@main');
 		expect(describeCachedWorkspace(snapshot({ source: { kind: 'sample' } }))).toBe('Bundled sample');
 		expect(cachedWorkspaceSubtitle(snapshot())).toContain('unpublished');
+	});
+
+	it('remounts the markdown editor when the same path is opened in another workspace', () => {
+		const path = 'docs/a.md';
+		const otherGithub = {
+			kind: 'github' as const,
+			github: { owner: 'other', repo: 'handbook', ref: 'main', rootPath: 'workspace' },
+		};
+		expect(workspaceFileEditorKey(githubSource, path)).not.toBe(workspaceFileEditorKey(otherGithub, path));
+		expect(workspaceFileEditorKey(githubSource, path)).toContain(path);
+		expect(workspaceFileEditorKey({ kind: 'sample' }, path)).toBe(`sample:${path}`);
 	});
 
 	it('keeps dirty snapshots when evicting over the cap', () => {

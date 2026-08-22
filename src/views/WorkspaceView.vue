@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent } from 'vue';
 import { useDisplay } from 'vuetify';
 import TypstPreviewPane from '@/components/workspace/TypstPreviewPane.vue';
+import { workspaceFileEditorKey } from '@/domain/workspace-cache.ts';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 const MarkdownWysiwygEditor = defineAsyncComponent(async() => import('@/components/workspace/MarkdownWysiwygEditor.vue'));
@@ -11,6 +12,7 @@ const workspace = useWorkspaceStore();
 const { mdAndUp } = useDisplay();
 
 const editorTitle = computed(() => workspace.activePath ?? 'No file selected');
+const markdownEditorKey = computed(() => workspaceFileEditorKey(workspace.source, workspace.activePath));
 const showMarkdown = computed(() => workspace.activeKind === 'markdown');
 const showRules = computed(() => workspace.activeKind === 'typst-rules');
 const showRaw = computed(() => !showMarkdown.value && !showRules.value);
@@ -71,7 +73,7 @@ function onRawInput(value: string): void {
 					</div>
 					<MarkdownWysiwygEditor
 						v-if="showMarkdown && workspace.activeFile"
-						:key="workspace.activePath ?? 'markdown'"
+						:key="markdownEditorKey"
 						:model-value="workspace.activeFile.content"
 						@update:model-value="onMarkdownInput"
 					/>

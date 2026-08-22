@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { composeTypstDocument } from './compose-typst-document.ts';
+import { applyMarkdownBodyEdit } from './markdown-frontmatter.ts';
 import { generateTypstFromProgram } from './typst-from-program.ts';
 import { createDefaultTypstRuleProgram } from './typst-rule-program.ts';
 import { MARKDOWN_BODY_MARKER } from './workspace-model.ts';
@@ -78,5 +79,29 @@ Paragraph with **bold**.
 		expect(composed.typst).toContain('= Hello');
 		expect(composed.typst).not.toContain(MARKDOWN_BODY_MARKER);
 		expect(composed.typst).toContain('#doc-title');
+	});
+
+	it('keeps the frontmatter title after a body-only visual edit', () => {
+		const original = `---
+title: Release notes
+author: Docs team
+date: 2026-08-21
+---
+
+# Release notes
+
+## Preview engine
+`;
+		const edited = applyMarkdownBodyEdit(original, `# Release notes
+
+## Preview engine updated
+`);
+		const composed = composeTypstDocument({
+			markdown: edited,
+			program: createDefaultTypstRuleProgram(),
+		});
+		expect(edited.startsWith('---\n')).toBe(true);
+		expect(composed.title).toBe('Release notes');
+		expect(composed.typst).toContain('#let doc-title = "Release notes"');
 	});
 });
