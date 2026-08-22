@@ -56,6 +56,53 @@ describe('solution pack inventory', () => {
 		expect(pacExportCommands(inventory)[0]).toContain('--managed false');
 	});
 
+	it('keeps distinct logical names when hosts slug or truncate to the same token', () => {
+		const colliding = {
+			...DEFAULT_CONNECTION_CONFIG,
+			gitlabInstances: [
+				{
+					name: 'dot',
+					origin: 'https://gitlab.com',
+					host: 'gitlab.com',
+					connectionName: 'GitLab dot',
+				},
+				{
+					name: 'dash',
+					origin: 'https://gitlab-com',
+					host: 'gitlab-com',
+					connectionName: 'GitLab dash',
+				},
+				{
+					name: 'long-a',
+					origin: `https://${'x'.repeat(80)}.example.com`,
+					connectionName: 'Long A',
+				},
+				{
+					name: 'long-b',
+					origin: `https://${'x'.repeat(80)}.example.net`,
+					connectionName: 'Long B',
+				},
+			],
+		};
+		const inventory = buildSolutionInventory(colliding);
+		const names = inventory.connectionReferences.map((item) => item.logicalName);
+		expect(names[0]).toBe('tds_gl_gitlab_com');
+		expect(new Set(names).size).toBe(4);
+		expect(names.every((name) => name.length <= 40)).toBe(true);
+		expect(inventory.connectionReferences.map((item) => item.originHost)).toEqual([
+			'gitlab.com',
+			'gitlab-com',
+			`${'x'.repeat(80)}.example.com`,
+			`${'x'.repeat(80)}.example.net`,
+		]);
+		const taken = new Set<string>();
+		const first = connectionReferenceLogicalName('tds', 'gitlab.com', taken);
+		const second = connectionReferenceLogicalName('tds', 'gitlab-com', taken);
+		expect(first).toBe('tds_gl_gitlab_com');
+		expect(second).not.toBe(first);
+		expect(second).toMatch(/^tds_gl_gitlab_com_[0-9a-f]{4}$/);
+	});
+
 	it('renders packing markdown and YAML metadata without secrets', () => {
 		const inventory = buildSolutionInventory(config);
 		const markdown = renderSolutionMarkdown(inventory);

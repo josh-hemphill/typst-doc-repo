@@ -11,6 +11,7 @@ export const CODE_APP_DISPLAY_NAME = 'Typst Doc Studio';
 export const STUDIO_USER_ROLE_NAME = 'Typst Doc Studio User';
 export const GITLAB_CONNECTOR_FOLDER = 'gitlab-repository';
 export const CONNECTION_REFERENCE_LOGICAL_NAME_MAX = 40;
+const CONNECTION_REFERENCE_FINGERPRINT_LENGTH = 4;
 
 export type SolutionComponentKind
 	= | 'code-app'
@@ -60,13 +61,61 @@ export function gitlabInstanceHost(instance: GitlabInstanceConfig): string {
 }
 
 /**
- * Builds a Dataverse-safe connection-reference logical name for one GitLab host.
+ * Builds a Dataverse-safe connection-reference logical name, using `taken` to keep slug collisions unique.
  */
-export function connectionReferenceLogicalName(prefix: string, host: string): string {
+export function connectionReferenceLogicalName(
+	prefix: string,
+	host: string,
+	taken: Set<string> = new Set(),
+): string {
+	const slug = slugifyGitlabHost(host);
+	const allocate = (extra: string): string | undefined => {
+		const candidate = formatConnectionReferenceLogicalName(prefix, slug, extra);
+		if (taken.has(candidate)) {
+			return undefined;
+		}
+		taken.add(candidate);
+		return candidate;
+	};
+	const plain = allocate('');
+	if (plain) {
+		return plain;
+	}
+	const fingerprint = gitlabHostFingerprint(host);
+	const fingerprinted = allocate(`_${fingerprint}`);
+	if (fingerprinted) {
+		return fingerprinted;
+	}
+	for (let serial = 2; serial < 10_000; serial += 1) {
+		const numbered = allocate(`_${fingerprint}${serial}`);
+		if (numbered) {
+			return numbered;
+		}
+	}
+	throw new Error(`Unable to allocate a unique connection-reference logical name for ${host}`);
+}
+
+function slugifyGitlabHost(host: string): string {
+	return host.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'host';
+}
+
+function formatConnectionReferenceLogicalName(prefix: string, slug: string, extra = ''): string {
 	const base = `${prefix.toLowerCase()}_gl_`;
-	const slug = host.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-	const budget = CONNECTION_REFERENCE_LOGICAL_NAME_MAX - base.length;
-	return `${base}${slug.slice(0, Math.max(1, budget))}`;
+	const budget = CONNECTION_REFERENCE_LOGICAL_NAME_MAX - base.length - extra.length;
+	const body = slug.slice(0, Math.max(1, budget));
+	return `${base}${body}${extra}`.slice(0, CONNECTION_REFERENCE_LOGICAL_NAME_MAX);
+}
+
+function gitlabHostFingerprint(host: string): string {
+	let hash = 2_166_136_261;
+	for (const char of host.toLowerCase()) {
+		hash ^= char.codePointAt(0) ?? 0;
+		hash = Math.imul(hash, 16_777_619);
+	}
+	return (hash >>> 0)
+		.toString(16)
+		.padStart(CONNECTION_REFERENCE_FINGERPRINT_LENGTH, '0')
+		.slice(0, CONNECTION_REFERENCE_FINGERPRINT_LENGTH);
 }
 
 /**
@@ -74,10 +123,15 @@ export function connectionReferenceLogicalName(prefix: string, host: string): st
  */
 export function buildSolutionInventory(config: ConnectionConfig): SolutionInventory {
 	const schema = buildDataverseSchema(config);
+	const takenLogicalNames = new Set<string>();
 	const connectionReferences = config.gitlabInstances.map((instance) => {
 		const originHost = gitlabInstanceHost(instance);
 		return {
-			logicalName: connectionReferenceLogicalName(config.publisher.prefix, originHost),
+			logicalName: connectionReferenceLogicalName(
+				config.publisher.prefix,
+				originHost,
+				takenLogicalNames,
+			),
 			displayName: instance.connectionName ?? instance.name,
 			originHost,
 			origin: instance.origin,

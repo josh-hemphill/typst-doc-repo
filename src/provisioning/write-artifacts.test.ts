@@ -61,4 +61,42 @@ describe('writeProvisionArtifacts', () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	});
+
+	it('writes one connection-reference template per GitLab host when slugs collide', async() => {
+		const root = await mkdtemp(join(tmpdir(), 'tds-provision-'));
+		try {
+			await mkdir(join(root, 'deploy'), { recursive: true });
+			await writeFile(join(root, 'deploy', 'connections.json'), JSON.stringify({
+				gitlabInstances: [
+					{
+						name: 'dot',
+						origin: 'https://gitlab.com',
+						host: 'gitlab.com',
+						connectionName: 'GitLab dot',
+					},
+					{
+						name: 'dash',
+						origin: 'https://gitlab-com',
+						host: 'gitlab-com',
+						connectionName: 'GitLab dash',
+					},
+				],
+			}));
+			const paths = await writeProvisionArtifacts(root);
+			const manifest = JSON.parse(await readFile(paths.manifestPath, 'utf8')) as {
+				connectionReferences: Array<{ logicalName: string; originHost: string }>;
+			};
+			expect(manifest.connectionReferences).toHaveLength(2);
+			const names = manifest.connectionReferences.map((item) => item.logicalName);
+			expect(new Set(names).size).toBe(2);
+			const written = await Promise.all(names.map(async(name) => {
+				const body = await readFile(join(root, 'deploy', 'generated', 'solution', 'connectionreferences', `${name}.json`), 'utf8');
+				return JSON.parse(body) as { originHost: string };
+			}));
+			expect(written.map((item) => item.originHost).sort()).toEqual(['gitlab-com', 'gitlab.com']);
+		}
+		finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 });
