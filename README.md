@@ -146,6 +146,8 @@ Unpublished Markdown and Typst-rule edits are stored in `localStorage` in this b
 
 Phases 1–6 are in this repo. Access-controlled GitLab still needs a Power Platform environment (CSP + custom connector + per-user connections). Plan: [`docs/usable-code-app-plan.md`](./docs/usable-code-app-plan.md).
 
+Editor correctness, atomic Save, chrome, and tests are sequenced in [`docs/studio-hardening-plan.md`](./docs/studio-hardening-plan.md). Do that work in the listed PR order; the visual Markdown editor currently rewrites YAML frontmatter, so W1 comes first.
+
 - Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md)
 - CSP paste: [`deploy/CSP.md`](./deploy/CSP.md)
 - Connector: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/)

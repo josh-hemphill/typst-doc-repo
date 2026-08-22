@@ -356,7 +356,9 @@ Unchanged on purpose: `src/domain/markdown-to-typst.ts`, `compose-typst-document
 
 ## 11. What to implement next
 
-Phases 1–6 are in-repo. Remaining work is tenant-side:
+Editor/publish defects that do not wait on a tenant (frontmatter corruption, silent rule fallback, multi-commit Save, unused confirm dialog, chrome, tests) are sequenced in [`studio-hardening-plan.md`](./studio-hardening-plan.md). Start there with W1.
+
+Phases 1–6 of this Code App plan are in-repo. Remaining hosted work is tenant-side:
 
 1. Phase 0 live spike: CSP + Typst WASM, custom GitLab connector, two origins, two-user ACL. Paste real directive strings into `deploy/CSP.md`.
 2. `pa app add data-source` for Dataverse recents and the GitLab connector (generated clients stay stubs until then).
