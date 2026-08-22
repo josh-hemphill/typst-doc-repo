@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useDisplay } from 'vuetify';
 import TypstPreviewPane from '@/components/workspace/TypstPreviewPane.vue';
+import { useConfirmDialog } from '@/composables/use-confirm-dialog';
+import { EMPTY_TYPST_RULES_MESSAGE } from '@/domain/typst-rule-program.ts';
 import { workspaceFileEditorKey } from '@/domain/workspace-cache.ts';
 import { useWorkspaceStore } from '@/stores/workspace';
 
@@ -10,12 +12,24 @@ const TypstBlocklyEditor = defineAsyncComponent(async() => import('@/components/
 
 const workspace = useWorkspaceStore();
 const { mdAndUp } = useDisplay();
+const { confirm } = useConfirmDialog();
+const showRulesSource = ref(false);
 
 const editorTitle = computed(() => workspace.activePath ?? 'No file selected');
 const markdownEditorKey = computed(() => workspaceFileEditorKey(workspace.source, workspace.activePath));
 const showMarkdown = computed(() => workspace.activeKind === 'markdown');
 const showRules = computed(() => workspace.activeKind === 'typst-rules');
 const showRaw = computed(() => !showMarkdown.value && !showRules.value);
+const rulesError = computed(() => workspace.ruleProgramState.error);
+const showRulesJson = computed(() => Boolean(rulesError.value) || showRulesSource.value);
+const rulesJson = computed(() => workspace.files[workspace.rulesBlocksPath]?.content ?? '');
+const canMountBlockly = computed(() => {
+	return Boolean(workspace.ruleProgramState.program) && !rulesError.value && !showRulesSource.value;
+});
+
+watch(() => workspace.activePath, () => {
+	showRulesSource.value = false;
+});
 
 function onMarkdownInput(value: string): void {
 	if (workspace.activePath) {
@@ -27,6 +41,28 @@ function onRawInput(value: string): void {
 	if (workspace.activePath) {
 		workspace.updateFile(workspace.activePath, value);
 	}
+}
+
+function onRulesJsonInput(value: string): void {
+	workspace.updateRulesSource(value);
+	if (!workspace.ruleProgramState.error) {
+		showRulesSource.value = false;
+	}
+}
+
+async function onResetRules(): Promise<void> {
+	const confirmed = await confirm({
+		title: 'Reset Typst rules?',
+		message: 'Replace the current rules file with the default program and regenerate Typst. Unpublished edits to this file will be lost.',
+		confirmText: 'Reset to default',
+		cancelText: 'Keep current rules',
+		color: 'error',
+	});
+	if (!confirmed) {
+		return;
+	}
+	workspace.resetRuleProgramToDefault();
+	showRulesSource.value = false;
 }
 </script>
 
@@ -77,11 +113,59 @@ function onRawInput(value: string): void {
 						:model-value="workspace.activeFile.content"
 						@update:model-value="onMarkdownInput"
 					/>
-					<TypstBlocklyEditor
-						v-else-if="showRules"
-						:program="workspace.ruleProgram"
-						@update:program="workspace.updateRuleProgram"
-					/>
+					<template v-else-if="showRules">
+						<v-alert
+							v-if="workspace.ruleProgramState.usedDefault"
+							class="mb-3"
+							type="info"
+							variant="tonal"
+						>
+							{{ EMPTY_TYPST_RULES_MESSAGE }}
+						</v-alert>
+						<v-alert
+							v-if="rulesError"
+							class="mb-3"
+							type="error"
+							variant="tonal"
+						>
+							<p class="mb-3">
+								{{ rulesError }}
+							</p>
+							<p class="mb-3">
+								Preview is not using default US Letter rules. Fix the JSON or reset the program before Save.
+							</p>
+							<div class="d-flex flex-wrap ga-2">
+								<v-btn
+									variant="tonal"
+									color="primary"
+									@click="showRulesSource = true"
+								>
+									Fix in source
+								</v-btn>
+								<v-btn
+									variant="flat"
+									color="error"
+									@click="onResetRules"
+								>
+									Reset to default program
+								</v-btn>
+							</div>
+						</v-alert>
+						<v-textarea
+							v-if="showRulesJson"
+							class="mb-3"
+							:model-value="rulesJson"
+							auto-grow
+							label="Typst rules JSON"
+							aria-label="Typst rules JSON"
+							@update:model-value="onRulesJsonInput"
+						/>
+						<TypstBlocklyEditor
+							v-else-if="canMountBlockly && workspace.ruleProgramState.program"
+							:program="workspace.ruleProgramState.program"
+							@update:program="workspace.updateRuleProgram"
+						/>
+					</template>
 					<v-textarea
 						v-else-if="showRaw && workspace.activeFile"
 						:model-value="workspace.activeFile.content"

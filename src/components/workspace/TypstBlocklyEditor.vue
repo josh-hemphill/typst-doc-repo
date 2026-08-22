@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import type { TypstRuleProgram } from '@/domain/typst-rule-program.ts';
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { programFromBlockly, programToBlockly } from '@/domain/blockly-program-codec.ts';
+import type { CreateTypstBlocklyWorkspace } from '@/engines/blockly/typst-blockly-workspace.ts';
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { createBlocklyProgramListener } from '@/domain/blockly-program-listener.ts';
 import { generateTypstFromProgram } from '@/domain/typst-from-program.ts';
+import {
+	createTypstBlocklyWorkspace,
+	createTypstBlocklyWorkspaceKey,
+} from '@/engines/blockly/typst-blockly-workspace.ts';
 
 const props = defineProps<{
 	program: TypstRuleProgram;
@@ -12,50 +17,60 @@ const emit = defineEmits<{
 	'update:program': [value: TypstRuleProgram];
 }>();
 
+const createWorkspace = inject<CreateTypstBlocklyWorkspace>(
+	createTypstBlocklyWorkspaceKey,
+	createTypstBlocklyWorkspace,
+);
+
 const host = ref<HTMLDivElement | null>(null);
 const loadError = ref<string | null>(null);
+const decodeError = ref<string | null>(null);
 const generatedSource = ref(generateTypstFromProgram(props.program).source);
 const showSource = ref(false);
-let workspace: {
-	dispose: () => void;
-	addChangeListener: (handler: () => void) => void;
-	removeChangeListener: (handler: () => void) => void;
-} | null = null;
+
+let workspace: Awaited<ReturnType<CreateTypstBlocklyWorkspace>> | null = null;
 let applyingExternal = false;
-let BlocklyRuntime: typeof import('blockly/core') | null = null;
+const listener = createBlocklyProgramListener({
+	readState: () => workspace?.saveState() ?? { blocks: { blocks: [] } },
+	onProgram(program) {
+		generatedSource.value = generateTypstFromProgram(program).source;
+		emit('update:program', program);
+	},
+	onError(message) {
+		decodeError.value = message;
+	},
+});
 
 onMounted(() => {
 	void mountBlockly();
 });
 
 onBeforeUnmount(() => {
+	listener.dispose();
 	workspace?.dispose();
 	workspace = null;
 });
 
 watch(() => props.program, (program) => {
 	generatedSource.value = generateTypstFromProgram(program).source;
-	if (!workspace || !BlocklyRuntime || applyingExternal) {
+	if (!workspace || applyingExternal) {
 		return;
 	}
 	applyingExternal = true;
-	BlocklyRuntime.serialization.workspaces.load(programToBlockly(program), workspace as never);
-	applyingExternal = false;
+	try {
+		workspace.loadProgram(program);
+		decodeError.value = null;
+	}
+	finally {
+		applyingExternal = false;
+	}
 }, { deep: true });
 
 function onWorkspaceChange(): void {
-	if (!workspace || !BlocklyRuntime || applyingExternal) {
+	if (applyingExternal || !workspace) {
 		return;
 	}
-	try {
-		const state = BlocklyRuntime.serialization.workspaces.save(workspace as never);
-		const program = programFromBlockly(state);
-		generatedSource.value = generateTypstFromProgram(program).source;
-		emit('update:program', program);
-	}
-	catch {
-		// Incomplete stacks while dragging are ignored until the program is valid again.
-	}
+	listener.notify();
 }
 
 async function mountBlockly(): Promise<void> {
@@ -63,26 +78,20 @@ async function mountBlockly(): Promise<void> {
 		return;
 	}
 	try {
-		const Blockly = await import('blockly/core');
-		const En = await import('blockly/msg/en');
-		const { TYPST_BLOCK_DEFINITIONS, TYPST_BLOCKLY_TOOLBOX } = await import('@/engines/blockly/typst-blocks.ts');
-		Blockly.setLocale(En as unknown as { [key: string]: string });
-		Blockly.defineBlocksWithJsonArray(TYPST_BLOCK_DEFINITIONS as never);
-		const instance = Blockly.inject(host.value, {
-			toolbox: TYPST_BLOCKLY_TOOLBOX,
-			move: { scrollbars: true, drag: true, wheel: true },
-			trashcan: true,
-			renderer: 'geras',
+		applyingExternal = true;
+		workspace = await createWorkspace({
+			root: host.value,
+			program: props.program,
 		});
-		Blockly.serialization.workspaces.load(programToBlockly(props.program), instance);
-		const top = instance.getTopBlocks(false)[0];
-		top?.setDeletable(false);
-		instance.addChangeListener(onWorkspaceChange);
-		workspace = instance;
-		BlocklyRuntime = Blockly;
+		workspace.addChangeListener(onWorkspaceChange);
+		loadError.value = null;
 	}
 	catch(error) {
 		loadError.value = error instanceof Error ? error.message : String(error);
+		showSource.value = true;
+	}
+	finally {
+		applyingExternal = false;
 	}
 }
 </script>
@@ -108,6 +117,14 @@ async function mountBlockly(): Promise<void> {
 			variant="tonal"
 		>
 			Blockly failed to load. {{ loadError }}
+		</v-alert>
+		<v-alert
+			v-if="decodeError"
+			class="mb-3"
+			type="error"
+			variant="tonal"
+		>
+			{{ decodeError }}
 		</v-alert>
 		<v-textarea
 			v-if="showSource || loadError"

@@ -33,6 +33,12 @@ async function runCompile(): Promise<void> {
 	if (status.value !== 'ready') {
 		return;
 	}
+	if (props.typst.trim().length === 0) {
+		svg.value = '';
+		compileError.value = null;
+		compiling.value = false;
+		return;
+	}
 	const id = ++generation;
 	compiling.value = true;
 	compileError.value = null;

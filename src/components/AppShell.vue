@@ -314,7 +314,8 @@ async function exportPdf(): Promise<void> {
 			<v-btn
 				variant="text"
 				prepend-icon="$contentSaveOutline"
-				:disabled="!workspace.isDirty || !workspace.canSaveRemote"
+				:disabled="!workspace.isDirty || !workspace.canSaveRemote || Boolean(workspace.saveBlockedReason)"
+				:title="workspace.saveBlockedReason ?? undefined"
 				:loading="workspace.saving"
 				@click="saveWorkspace"
 			>
@@ -326,7 +327,8 @@ async function exportPdf(): Promise<void> {
 				variant="flat"
 				prepend-icon="$filePdfBox"
 				:loading="exporting"
-				:disabled="status !== 'ready'"
+				:disabled="status !== 'ready' || Boolean(workspace.ruleProgramState.error)"
+				:title="workspace.ruleProgramState.error ?? undefined"
 				@click="exportPdf"
 			>
 				Export PDF

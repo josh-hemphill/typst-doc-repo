@@ -40,7 +40,8 @@ import { messageForStudioError } from '@/domain/studio-error.ts';
 import { generateTypstFromProgram } from '@/domain/typst-from-program.ts';
 import {
 	createDefaultTypstRuleProgram,
-	parseTypstRuleProgram,
+	INVALID_TYPST_RULES_SAVE_MESSAGE,
+	resolveTypstRuleProgram,
 } from '@/domain/typst-rule-program.ts';
 import {
 	findCachedWorkspace,
@@ -131,17 +132,19 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		cached: cachedWorkspaces.value,
 	}));
 
-	const ruleProgram = computed((): TypstRuleProgram => {
-		const raw = files.value[rulesBlocksPath.value]?.content;
-		if (!raw) {
-			return createDefaultTypstRuleProgram();
+	const ruleProgramState = computed(() => resolveTypstRuleProgram(files.value[rulesBlocksPath.value]?.content));
+	const ruleProgram = computed(() => ruleProgramState.value.program);
+	const saveBlockedReason = computed(() => {
+		if (!ruleProgramState.value.error) {
+			return null;
 		}
-		try {
-			return parseTypstRuleProgram(raw);
+		const rulesDirty = dirtyPaths.value.some((path) => {
+			return path === rulesBlocksPath.value || path === rulesTypstPath.value;
+		});
+		if (!rulesDirty) {
+			return null;
 		}
-		catch {
-			return createDefaultTypstRuleProgram();
-		}
+		return INVALID_TYPST_RULES_SAVE_MESSAGE;
 	});
 
 	const previewMarkdown = computed(() => {
@@ -151,10 +154,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		return files.value[entryMarkdown.value]?.content ?? '';
 	});
 
-	const composedTypst = computed(() => composeTypstDocument({
-		markdown: previewMarkdown.value,
-		program: ruleProgram.value,
-	}));
+	const composedTypst = computed(() => {
+		const program = ruleProgramState.value.program;
+		if (!program) {
+			return {
+				typst: '',
+				bodyTypst: '',
+				rulesTypst: files.value[rulesTypstPath.value]?.content ?? '',
+				diagnostics: [ruleProgramState.value.error ?? INVALID_TYPST_RULES_SAVE_MESSAGE],
+				title: 'Untitled',
+			};
+		}
+		return composeTypstDocument({
+			markdown: previewMarkdown.value,
+			program,
+		});
+	});
 
 	function rememberToken(key: string, tokenRef: { value: string }, token: string): void {
 		tokenRef.value = token;
@@ -550,15 +565,49 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		schedulePersist();
 	}
 
-	function updateRuleProgram(program: TypstRuleProgram): void {
-		updateFile(rulesBlocksPath.value, `${JSON.stringify(program, null, '\t')}\n`);
+	function upsertFile(path: string, content: string): void {
+		const current = files.value[path];
+		if (current) {
+			updateFile(path, content);
+			return;
+		}
+		files.value = {
+			...files.value,
+			[path]: { path, content },
+		};
+		if (!dirtyPaths.value.includes(path)) {
+			dirtyPaths.value = [...dirtyPaths.value, path];
+		}
+		schedulePersist();
+	}
+
+	function updateRuleProgram(program: TypstRuleProgram, options: { force?: boolean } = {}): void {
+		if (ruleProgramState.value.error && !options.force) {
+			return;
+		}
+		upsertFile(rulesBlocksPath.value, `${JSON.stringify(program, null, '\t')}\n`);
 		const generated = generateTypstFromProgram(program);
-		updateFile(rulesTypstPath.value, generated.source);
+		upsertFile(rulesTypstPath.value, generated.source);
+	}
+
+	function updateRulesSource(raw: string): void {
+		upsertFile(rulesBlocksPath.value, raw);
+		const resolved = resolveTypstRuleProgram(raw);
+		if (resolved.program && !resolved.usedDefault) {
+			upsertFile(rulesTypstPath.value, generateTypstFromProgram(resolved.program).source);
+		}
+	}
+
+	function resetRuleProgramToDefault(): void {
+		updateRuleProgram(createDefaultTypstRuleProgram(), { force: true });
 	}
 
 	async function saveRemote(): Promise<number> {
 		if (source.value.kind === 'sample') {
 			throw new Error('The bundled sample is local-only. Connect a GitHub or GitLab repo to publish.');
+		}
+		if (saveBlockedReason.value) {
+			throw new Error(saveBlockedReason.value);
 		}
 		saving.value = true;
 		try {
@@ -654,6 +703,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		isDirty,
 		canSaveRemote,
 		ruleProgram,
+		ruleProgramState,
+		saveBlockedReason,
 		previewMarkdown,
 		composedTypst,
 		rulesBlocksPath,
@@ -672,6 +723,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 		selectFile,
 		updateFile,
 		updateRuleProgram,
+		updateRulesSource,
+		resetRuleProgramToDefault,
 		saveRemote,
 		persistLocalWorkspace,
 		readStoredRemote,

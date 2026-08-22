@@ -3,6 +3,16 @@ import { validateTypstRuleProgram } from './typst-rule-program.ts';
 
 export const TYPST_PROGRAM_BLOCK = 'typst_program';
 
+/**
+ * Thrown when a Blockly graph is still being dragged or is missing required pieces.
+ */
+export class IncompleteBlocklyGraphError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'IncompleteBlocklyGraphError';
+	}
+}
+
 export interface BlocklyFieldMap {
 	[name: string]: string | number | boolean;
 }
@@ -68,19 +78,47 @@ export function programToBlockly(program: TypstRuleProgram): BlocklyWorkspaceSta
 export function programFromBlockly(state: BlocklyWorkspaceState): TypstRuleProgram {
 	const roots = state.blocks?.blocks ?? [];
 	const programBlock = roots.find((block) => block.type === TYPST_PROGRAM_BLOCK) ?? roots[0];
-	if (!programBlock) {
-		throw new Error('Blockly workspace is missing a Typst program block.');
+	if (!programBlock || programBlock.type !== TYPST_PROGRAM_BLOCK) {
+		throw new IncompleteBlocklyGraphError('Blockly workspace is missing a Typst program block.');
 	}
 	const statements: TypstRuleStatement[] = [];
 	let current = programBlock.inputs?.STACK?.block;
+	if (!current) {
+		throw new IncompleteBlocklyGraphError('Typst program stack is empty.');
+	}
 	while (current) {
 		statements.push(blockToStatement(current));
 		current = current.next?.block;
 	}
-	return validateTypstRuleProgram({
-		version: 1,
-		statements,
-	});
+	try {
+		return validateTypstRuleProgram({
+			version: 1,
+			statements,
+		});
+	}
+	catch(error) {
+		if (isIncompleteValidationError(error)) {
+			throw new IncompleteBlocklyGraphError(error instanceof Error ? error.message : String(error));
+		}
+		throw error;
+	}
+}
+
+/**
+ * True when a Blockly decode failure is an in-progress drag rather than a schema defect.
+ */
+export function isIncompleteBlocklyGraph(error: unknown): boolean {
+	return error instanceof IncompleteBlocklyGraphError;
+}
+
+function isIncompleteValidationError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return /must be a string/.test(message)
+		|| /must be a number/.test(message)
+		|| /must be a boolean/.test(message)
+		|| /must be one of/.test(message)
+		|| /must be between/.test(message)
+		|| /invalid data name/.test(message);
 }
 
 function chainBlocks(blocks: BlocklySerializedBlock[]): BlocklySerializedBlock | undefined {
