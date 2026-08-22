@@ -24,10 +24,18 @@ vi.mock('@/adapters/workspace-remote.ts', async(importOriginal) => {
 	const actual = await importOriginal<typeof import('@/adapters/workspace-remote.ts')>();
 	return {
 		...actual,
-		writeDirtyWorkspaceFiles: vi.fn(async(input) => ({
-			count: input.dirtyPaths.length,
-			files: input.files,
-		})),
+		writeDirtyWorkspaceFiles: vi.fn(async(input: {
+			dirtyPaths: readonly string[];
+			files: Record<string, { path: string } | undefined>;
+		}) => {
+			const writtenPaths = input.dirtyPaths.filter((path) => Boolean(input.files[path]));
+			return {
+				count: writtenPaths.length,
+				files: input.files,
+				writtenPaths,
+				skippedPaths: input.dirtyPaths.filter((path) => !input.files[path]),
+			};
+		}),
 	};
 });
 

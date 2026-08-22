@@ -186,6 +186,56 @@ describe('createGitlabApi', () => {
 		}, 'docs/a.md')).toBe('workspace/docs/a.md');
 	});
 
+	it('creates one repository commit for multiple files', async() => {
+		const fetchImpl = vi.fn(async(input: RequestInfo | URL, init?: RequestInit) => {
+			expect(init?.method).toBe('POST');
+			expect(String(input)).toContain('/repository/commits');
+			const body = JSON.parse(String(init?.body)) as {
+				commit_message: string;
+				actions: Array<{ action: string; file_path: string; last_commit_id?: string }>;
+			};
+			expect(body.commit_message).toBe('Update 2 files from Typst Doc Studio');
+			expect(body.actions).toEqual([
+				expect.objectContaining({
+					action: 'update',
+					file_path: 'workspace/docs/a.md',
+					encoding: 'base64',
+					last_commit_id: 'commit-2',
+				}),
+				expect.objectContaining({
+					action: 'create',
+					file_path: 'workspace/docs/new.md',
+					encoding: 'base64',
+				}),
+			]);
+			expect(body.actions[1]).not.toHaveProperty('last_commit_id');
+			return new Response(JSON.stringify({ id: 'commit-new' }), { status: 201 });
+		});
+		const api = createGitlabApi({
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+			token: 'glpat-secret',
+		});
+		const result = await api.writeCommit!({
+			origin: 'https://gitlab.example.com',
+			projectPath: 'acme/docs',
+			ref: 'main',
+			rootPath: 'workspace',
+		}, {
+			branch: 'docs-review',
+			message: 'Update 2 files from Typst Doc Studio',
+			files: [
+				{ path: 'workspace/docs/a.md', content: '# Hello world', sha: 'commit-2' },
+				{ path: 'workspace/docs/new.md', content: '# New' },
+			],
+		});
+		expect(result.commitSha).toBe('commit-new');
+		expect(result.files).toEqual([
+			{ path: 'workspace/docs/a.md', sha: 'commit-new' },
+			{ path: 'workspace/docs/new.md', sha: 'commit-new' },
+		]);
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+	});
+
 	it('surfaces GitLab error payloads and CORS failures', async() => {
 		const failing = createGitlabApi({
 			fetchImpl: vi.fn(async() => new Response(JSON.stringify({ message: '404 Project Not Found' }), { status: 404 })) as unknown as typeof fetch,

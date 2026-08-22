@@ -636,32 +636,39 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 	}
 
 	async function saveGithubFiles(github: GithubWorkspaceRef): Promise<number> {
-		const result = await writeDirtyWorkspaceFiles({
+		return applyRemoteWriteResult(await writeDirtyWorkspaceFiles({
 			remote: createGithubWorkspaceRemote(githubRemoteOptions(githubToken.value)),
 			ref: github,
 			rootPath: github.rootPath,
 			files: files.value,
 			dirtyPaths: dirtyPaths.value,
 			branch: github.ref,
-			commitMessage: (path) => `Update ${path} from Typst Doc Studio`,
-		});
-		files.value = result.files;
-		dirtyPaths.value = [];
-		return result.count;
+		}));
 	}
 
 	async function saveGitlabFiles(gitlab: GitlabWorkspaceRef): Promise<number> {
-		const result = await writeDirtyWorkspaceFiles({
+		return applyRemoteWriteResult(await writeDirtyWorkspaceFiles({
 			remote: createGitlabWorkspaceRemote(gitlab.origin, gitlabRemoteOptions(gitlabTokenFor(gitlab.origin))),
 			ref: gitlab,
 			rootPath: gitlab.rootPath,
 			files: files.value,
 			dirtyPaths: dirtyPaths.value,
 			branch: gitlab.ref,
-			commitMessage: (path) => `Update ${path} from Typst Doc Studio`,
-		});
+		}));
+	}
+
+	function applyRemoteWriteResult(result: {
+		count: number;
+		files: Record<string, WorkspaceFile>;
+		writtenPaths: string[];
+		skippedPaths?: string[];
+	}): number {
 		files.value = result.files;
-		dirtyPaths.value = [];
+		const cleared = new Set([
+			...result.writtenPaths,
+			...(result.skippedPaths ?? []),
+		]);
+		dirtyPaths.value = dirtyPaths.value.filter((path) => !cleared.has(path));
 		return result.count;
 	}
 

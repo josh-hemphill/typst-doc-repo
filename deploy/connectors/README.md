@@ -19,6 +19,6 @@ Connection parameters:
 
 Publishers who hop between work, gitlab.com, and a partner GitLab create additional connections from this same connector. The studio matches `workspace.origin` to the connection host (hosted path) or to a per-origin token map (standalone).
 
-Operations: `ListTree`, `GetFile`, `PutFile`, `PostFile`. Do not rely on `x-next-page`; page with `per_page=100`.
+Operations: `ListTree`, `GetFile`, `PutFile`, `PostFile`, `CreateCommit`. Do not rely on `x-next-page`; page with `per_page=100`. Hosted Save uses `CreateCommit` so Markdown and Typst rules land in one Git commit.
 
 Spike steps: [`../PHASE0.md`](../PHASE0.md).

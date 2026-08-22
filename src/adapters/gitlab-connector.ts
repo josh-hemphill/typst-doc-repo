@@ -1,17 +1,25 @@
-import type { WorkspaceRemote } from './workspace-remote.ts';
+import type { GitlabCreateCommitBody } from './gitlab-api.ts';
+import type {
+	WorkspaceRemote,
+	WorkspaceRemoteCommitInput,
+	WorkspaceRemoteCommitResult,
+} from './workspace-remote.ts';
 import type { GitlabWorkspaceRef } from '@/domain/workspace-model.ts';
 import { decodeUtf8Base64, encodeUtf8Base64 } from '@/adapters/utf8-base64.ts';
 import {
 	extractHttpStatus,
-	GITLAB_DENIED_MESSAGE,
-	StudioError,
-} from '@/domain/studio-error.ts';
+	messageForRemoteError,
+} from '@/domain/remote-error.ts';
+import { StudioError } from '@/domain/studio-error.ts';
 import { normalizeWorkspacePath } from '@/domain/workspace-model.ts';
 import {
 	GITLAB_TREE_PER_PAGE,
+	gitlabCommitActionsFor,
 	hasAnotherGitlabTreePage,
 	MAX_GITLAB_TREE_PAGES,
 } from './gitlab-api.ts';
+
+export type { GitlabCommitAction, GitlabCreateCommitBody } from './gitlab-api.ts';
 
 export interface GitlabCommitFileBody {
 	branch: string;
@@ -33,6 +41,7 @@ export interface GitlabConnectorService {
 	GetFile: (projectId: string, filePath: string, ref: string) => Promise<unknown>;
 	PutFile: (projectId: string, filePath: string, body: GitlabCommitFileBody) => Promise<unknown>;
 	PostFile: (projectId: string, filePath: string, body: GitlabCommitFileBody) => Promise<unknown>;
+	CreateCommit?: (projectId: string, body: GitlabCreateCommitBody) => Promise<unknown>;
 }
 
 export interface ConnectorTreeEntry {
@@ -48,6 +57,10 @@ export interface ConnectorFilePayload {
 	content?: string;
 	last_commit_id?: string;
 	blob_id?: string;
+}
+
+export interface ConnectorCommitPayload {
+	id?: string;
 }
 
 /**
@@ -83,8 +96,8 @@ function connectorErrorMessage(error: unknown, fallback: string): string {
 
 function throwConnectorFailure(error: unknown, fallback: string): never {
 	const status = extractHttpStatus(error);
-	if (status === 401 || status === 403 || status === 404) {
-		throw new StudioError('gitlab-denied', GITLAB_DENIED_MESSAGE, status);
+	if (status === 401 || status === 403 || status === 404 || status === 409 || status === 429) {
+		throw new StudioError('gitlab-denied', messageForRemoteError(error, 'gitlab'), status);
 	}
 	throw new Error(connectorErrorMessage(error, fallback));
 }
@@ -106,7 +119,7 @@ async function invokeConnector<T>(run: () => Promise<unknown>, fallback: string)
 export function createGitlabConnectorRemote(
 	client: GitlabConnectorService,
 ): WorkspaceRemote<GitlabWorkspaceRef> {
-	return {
+	const remote: WorkspaceRemote<GitlabWorkspaceRef> = {
 		async listWorkspaceFiles(ref) {
 			const prefix = normalizeWorkspacePath(ref.rootPath);
 			const collected: Array<{ path: string; sha: string }> = [];
@@ -188,4 +201,34 @@ export function createGitlabConnectorRemote(
 			};
 		},
 	};
+
+	if (typeof client.CreateCommit === 'function') {
+		const createCommit = client.CreateCommit;
+		remote.writeCommit = async(
+			ref,
+			input: WorkspaceRemoteCommitInput,
+		): Promise<WorkspaceRemoteCommitResult> => {
+			const payload = await invokeConnector<ConnectorCommitPayload>(
+				async() => createCommit(ref.projectPath, {
+					branch: input.branch,
+					commit_message: input.message,
+					actions: gitlabCommitActionsFor(input.files),
+				}),
+				'GitLab connector CreateCommit failed',
+			);
+			if (typeof payload.id !== 'string' || payload.id.length === 0) {
+				throw new Error('GitLab commit did not return an id.');
+			}
+			const commitSha = payload.id;
+			return {
+				commitSha,
+				files: input.files.map((file) => ({
+					path: normalizeWorkspacePath(file.path),
+					sha: commitSha,
+				})),
+			};
+		};
+	}
+
+	return remote;
 }

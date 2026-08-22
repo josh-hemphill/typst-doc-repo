@@ -1,6 +1,12 @@
-import type { WorkspaceRemote } from './workspace-remote.ts';
+import type {
+	WorkspaceRemote,
+	WorkspaceRemoteCommitInput,
+	WorkspaceRemoteCommitResult,
+} from './workspace-remote.ts';
 import type { GitlabWorkspaceRef } from '@/domain/workspace-model.ts';
+import { FetchJsonError, fetchJsonWithRetry } from '@/adapters/http.ts';
 import { decodeUtf8Base64, encodeUtf8Base64 } from '@/adapters/utf8-base64.ts';
+import { corsFailureMessage } from '@/domain/remote-error.ts';
 import {
 	joinWorkspacePath,
 	normalizeGitlabOrigin,
@@ -42,11 +48,26 @@ export interface GitlabWriteFileInput {
 	branch: string;
 }
 
+export interface GitlabCommitAction {
+	action: 'create' | 'update';
+	file_path: string;
+	content: string;
+	encoding: 'base64';
+	last_commit_id?: string;
+}
+
+export interface GitlabCreateCommitBody {
+	branch: string;
+	commit_message: string;
+	actions: GitlabCommitAction[];
+}
+
 export interface GitlabApiOptions {
 	fetchImpl?: typeof fetch;
 	/** Full API root including /api/v4. Overrides the origin on the workspace ref. */
 	baseUrl?: string;
 	token?: string;
+	sleep?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -61,6 +82,21 @@ export function gitlabApiBaseUrl(origin: string): string {
  */
 export function encodeGitlabProjectId(projectPath: string): string {
 	return encodeURIComponent(normalizeWorkspacePath(projectPath));
+}
+
+/**
+ * Builds GitLab commit actions for an atomic multi-file Save.
+ */
+export function gitlabCommitActionsFor(
+	files: WorkspaceRemoteCommitInput['files'],
+): GitlabCommitAction[] {
+	return files.map((file) => ({
+		action: file.sha ? 'update' : 'create',
+		file_path: normalizeWorkspacePath(file.path),
+		content: encodeUtf8Base64(file.content),
+		encoding: 'base64' as const,
+		...(file.sha ? { last_commit_id: file.sha } : {}),
+	}));
 }
 
 /**
@@ -86,30 +122,33 @@ export function createGitlabApi(
 	}
 
 	async function requestJson<T>(url: string, init: RequestInit = {}): Promise<{ body: T; headers: Headers }> {
-		let response: Response;
 		try {
-			response = await fetchImpl(url, {
-				...init,
-				headers: {
-					...headers(),
-					...(init.headers ?? {}),
+			const { body, response } = await fetchJsonWithRetry<T>({
+				url,
+				init: {
+					...init,
+					headers: {
+						...headers(),
+						...(init.headers ?? {}),
+					},
 				},
+				fetchImpl,
+				sleep: options.sleep,
 			});
+			return {
+				body,
+				headers: response.headers,
+			};
 		}
 		catch(error) {
-			const detail = error instanceof Error ? error.message : String(error);
-			throw new Error(
-				`GitLab request failed (${detail}). Hosted instances must allow CORS from this app origin, or put the API behind a same-origin proxy.`,
-			);
+			if (error instanceof FetchJsonError) {
+				throw new Error(`GitLab API ${error.status}: ${error.detail}`);
+			}
+			if (error instanceof TypeError) {
+				throw new Error(corsFailureMessage('GitLab', error.message));
+			}
+			throw error;
 		}
-		if (!response.ok) {
-			const detail = await readErrorDetail(response);
-			throw new Error(`GitLab API ${response.status}: ${detail}`);
-		}
-		return {
-			body: await response.json() as T,
-			headers: response.headers,
-		};
 	}
 
 	async function listWorkspaceFiles(ref: GitlabWorkspaceRef): Promise<GitlabTreeEntry[]> {
@@ -202,28 +241,40 @@ export function createGitlabApi(
 		};
 	}
 
+	async function writeCommit(
+		ref: GitlabWorkspaceRef,
+		input: WorkspaceRemoteCommitInput,
+	): Promise<WorkspaceRemoteCommitResult> {
+		const url = `${apiRoot(ref)}/projects/${encodeGitlabProjectId(ref.projectPath)}/repository/commits`;
+		const { body } = await requestJson<{ id?: string }>(url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				branch: input.branch,
+				commit_message: input.message,
+				actions: gitlabCommitActionsFor(input.files),
+			} satisfies GitlabCreateCommitBody),
+		});
+		if (typeof body.id !== 'string' || body.id.length === 0) {
+			throw new Error('GitLab commit did not return an id.');
+		}
+		const commitSha = body.id;
+		return {
+			commitSha,
+			files: input.files.map((file) => ({
+				path: normalizeWorkspacePath(file.path),
+				sha: commitSha,
+			})),
+		};
+	}
+
 	return {
 		listWorkspaceFiles,
 		readFile,
 		writeFile,
+		writeCommit,
 		joinRoot(ref: GitlabWorkspaceRef, relativePath: string): string {
 			return joinWorkspacePath(ref.rootPath, relativePath);
 		},
 	};
-}
-
-async function readErrorDetail(response: Response): Promise<string> {
-	try {
-		const body = await response.json() as { message?: string | Record<string, unknown>; error?: string };
-		if (typeof body.message === 'string') {
-			return body.message;
-		}
-		if (body.message && typeof body.message === 'object') {
-			return JSON.stringify(body.message);
-		}
-		return body.error ?? response.statusText;
-	}
-	catch {
-		return response.statusText;
-	}
 }

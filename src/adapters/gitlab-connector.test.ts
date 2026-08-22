@@ -1,6 +1,6 @@
 import type { GitlabCommitFileBody, GitlabConnectorService } from './gitlab-connector.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { GITLAB_DENIED_MESSAGE } from '@/domain/studio-error.ts';
+import { REMOTE_DENIED_MESSAGE, REMOTE_NOT_FOUND_MESSAGE } from '@/domain/remote-error.ts';
 import {
 	GITLAB_TREE_PER_PAGE,
 	MAX_GITLAB_TREE_PAGES,
@@ -161,7 +161,19 @@ describe('gitlab connector wrapper', () => {
 		};
 		await expect(createGitlabConnectorRemote(denied).listWorkspaceFiles(gitlabRef))
 			.rejects
-			.toThrow(GITLAB_DENIED_MESSAGE);
+			.toThrow(REMOTE_DENIED_MESSAGE);
+
+		const missing: GitlabConnectorService = {
+			ListTree: vi.fn(async() => {
+				throw Object.assign(new Error('Not Found'), { status: 404 });
+			}),
+			GetFile: vi.fn(),
+			PutFile: vi.fn(),
+			PostFile: vi.fn(),
+		};
+		await expect(createGitlabConnectorRemote(missing).listWorkspaceFiles(gitlabRef))
+			.rejects
+			.toThrow(REMOTE_NOT_FOUND_MESSAGE);
 
 		const odd: GitlabConnectorService = {
 			ListTree: vi.fn(async() => ({ data: { not: 'an array' } })),
@@ -194,5 +206,38 @@ describe('gitlab connector wrapper', () => {
 		await expect(createGitlabConnectorRemote(unreadable).readFile(gitlabRef, 'workspace/docs/a.md'))
 			.rejects
 			.toThrow(/not a readable text blob/);
+	});
+
+	it('uses CreateCommit when present and omits writeCommit otherwise', async() => {
+		const withoutCommit: GitlabConnectorService = {
+			ListTree: vi.fn(),
+			GetFile: vi.fn(),
+			PutFile: vi.fn(),
+			PostFile: vi.fn(),
+		};
+		expect(createGitlabConnectorRemote(withoutCommit).writeCommit).toBeUndefined();
+
+		const CreateCommit = vi.fn(async(_projectId: string, body: { commit_message: string }) => {
+			expect(body.commit_message).toBe('Update 2 files from Typst Doc Studio');
+			return { data: { id: 'commit-new' } };
+		});
+		const withCommit: GitlabConnectorService = {
+			ListTree: vi.fn(),
+			GetFile: vi.fn(),
+			PutFile: vi.fn(),
+			PostFile: vi.fn(),
+			CreateCommit,
+		};
+		const result = await createGitlabConnectorRemote(withCommit).writeCommit!(gitlabRef, {
+			branch: 'main',
+			message: 'Update 2 files from Typst Doc Studio',
+			files: [
+				{ path: 'workspace/docs/a.md', content: '# Hello', sha: 'old' },
+				{ path: 'workspace/typst/rules.typ', content: '#set page' },
+			],
+		});
+		expect(CreateCommit).toHaveBeenCalledTimes(1);
+		expect(result.commitSha).toBe('commit-new');
+		expect(result.files.every((file) => file.sha === 'commit-new')).toBe(true);
 	});
 });

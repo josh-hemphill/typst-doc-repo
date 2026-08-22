@@ -60,6 +60,7 @@ export default defineConfig({
 				'src/domain/**/*.ts',
 				'src/adapters/github-api.ts',
 				'src/adapters/gitlab-api.ts',
+				'src/adapters/http.ts',
 				'src/adapters/workspace-remote.ts',
 				'src/adapters/dataverse-recents.ts',
 				'src/adapters/gitlab-connector.ts',

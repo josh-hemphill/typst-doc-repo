@@ -2,7 +2,7 @@
 	"swagger": "2.0",
 	"info": {
 		"title": "GitLab Repository",
-		"description": "Tree, get, and put file operations for Typst Doc Studio. One connection per GitLab instance.",
+		"description": "Tree, get, put file, and atomic commit operations for Typst Doc Studio. One connection per GitLab instance.",
 		"version": "1.0.0"
 	},
 	"host": "gitlab.com",
@@ -211,6 +211,38 @@
 					}
 				}
 			}
+		},
+		"/api/v4/projects/{projectId}/repository/commits": {
+			"post": {
+				"operationId": "CreateCommit",
+				"summary": "Create a commit with multiple file actions",
+				"description": "Atomic multi-file commit. The studio uses this for Save so Markdown and Typst rules land in one Git commit.",
+				"parameters": [
+					{
+						"name": "projectId",
+						"in": "path",
+						"required": true,
+						"type": "string",
+						"x-ms-url-encoding": "single"
+					},
+					{
+						"name": "body",
+						"in": "body",
+						"required": true,
+						"schema": {
+							"$ref": "#/definitions/CreateCommitBody"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "Created",
+						"schema": {
+							"$ref": "#/definitions/CreateCommitResult"
+						}
+					}
+				}
+			}
 		}
 	},
 	"definitions": {
@@ -255,6 +287,39 @@
 			"properties": {
 				"file_path": { "type": "string" },
 				"branch": { "type": "string" }
+			}
+		},
+		"CommitAction": {
+			"type": "object",
+			"required": ["action", "file_path", "content"],
+			"properties": {
+				"action": { "type": "string" },
+				"file_path": { "type": "string" },
+				"content": { "type": "string" },
+				"encoding": { "type": "string", "default": "base64" },
+				"last_commit_id": { "type": "string" }
+			}
+		},
+		"CreateCommitBody": {
+			"type": "object",
+			"required": ["branch", "commit_message", "actions"],
+			"properties": {
+				"branch": { "type": "string" },
+				"commit_message": { "type": "string" },
+				"actions": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/CommitAction"
+					}
+				}
+			}
+		},
+		"CreateCommitResult": {
+			"type": "object",
+			"properties": {
+				"id": { "type": "string" },
+				"short_id": { "type": "string" },
+				"title": { "type": "string" }
 			}
 		}
 	}
