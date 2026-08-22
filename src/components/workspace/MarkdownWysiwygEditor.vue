@@ -4,8 +4,8 @@ import type { CreateMarkdownVisualEditor } from '@/engines/markdown/crepe-visual
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
 	compactFrontmatter,
-	markdownDocumentsEquivalent,
 	MARKDOWN_FRONTMATTER_FIELDS,
+	markdownDocumentsEquivalent,
 	parseMarkdownFrontmatter,
 	serializeMarkdownDocument,
 } from '@/domain/markdown-frontmatter.ts';

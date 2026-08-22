@@ -15,7 +15,7 @@ export const MARKDOWN_FRONTMATTER_FIELDS = ['title', 'author', 'date'] as const;
 export type MarkdownFrontmatterField = (typeof MARKDOWN_FRONTMATTER_FIELDS)[number];
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
-const SIMPLE_YAML_SCALAR_RE = /^[A-Za-z0-9](?:[A-Za-z0-9 .,_/-]*[A-Za-z0-9])?$/;
+const SIMPLE_YAML_SCALAR_RE = /^[a-z0-9](?:[\w .,/-]*[a-z0-9])?$/i;
 
 /**
  * Splits optional YAML-like frontmatter from a markdown document.

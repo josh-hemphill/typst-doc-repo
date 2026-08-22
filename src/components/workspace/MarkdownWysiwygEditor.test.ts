@@ -77,7 +77,7 @@ function mountEditor(
 	});
 }
 
-describe('MarkdownWysiwygEditor', () => {
+describe('markdown wysiwyg editor', () => {
 	it('keeps YAML out of Crepe and preserves the preview title after a heading edit', async() => {
 		const { createVisualEditor, captured } = createVisualEditorHarness();
 		const wrapper = mountEditor(releaseNotes, createVisualEditor);

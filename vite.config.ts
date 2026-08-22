@@ -47,6 +47,12 @@ export default defineConfig({
 	test: {
 		environment: 'jsdom',
 		globals: true,
+		css: true,
+		server: {
+			deps: {
+				inline: ['vuetify'],
+			},
+		},
 		coverage: {
 			provider: 'v8',
 			reporter: ['text', 'json-summary'],
