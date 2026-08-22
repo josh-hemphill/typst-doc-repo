@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type FakeCrepe = {
+interface FakeCrepe {
 	defaultValue: string;
 	created: boolean;
 	destroyed: boolean;
@@ -8,7 +8,7 @@ type FakeCrepe = {
 	destroy: () => Promise<void>;
 	getMarkdown: () => string;
 	on: (bind: (listener: { markdownUpdated: (handler: unknown) => void }) => void) => void;
-};
+}
 
 const crepeState = vi.hoisted(() => ({
 	instances: [] as FakeCrepe[],

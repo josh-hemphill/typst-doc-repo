@@ -63,6 +63,18 @@ function createVisualEditorHarness(overrides: Partial<MarkdownVisualEditor> = {}
 	return { createVisualEditor, replaceBody, captured };
 }
 
+function createDeferredVisualEditor(): {
+	createVisualEditor: CreateMarkdownVisualEditor;
+	resolveCreate: (editor: MarkdownVisualEditor) => void;
+} {
+	let resolveCreate: (editor: MarkdownVisualEditor) => void = () => {};
+	const pending = new Promise<MarkdownVisualEditor>((resolve) => {
+		resolveCreate = resolve;
+	});
+	const createVisualEditor: CreateMarkdownVisualEditor = async() => pending;
+	return { createVisualEditor, resolveCreate };
+}
+
 function mountEditor(
 	modelValue: string,
 	createVisualEditor: CreateMarkdownVisualEditor,
@@ -181,17 +193,13 @@ date: 2026-08-21
 	});
 
 	it('destroys a Crepe instance that finishes mounting after unmount', async() => {
-		let finishCreate: ((editor: MarkdownVisualEditor) => void) | undefined;
+		const { createVisualEditor, resolveCreate } = createDeferredVisualEditor();
 		const destroy = vi.fn(async() => {});
-		const createVisualEditor: CreateMarkdownVisualEditor = () => new Promise((resolve) => {
-			finishCreate = resolve;
-		});
 		const wrapper = mountEditor(releaseNotes, createVisualEditor);
 		await flushPromises();
-		expect(finishCreate).toBeDefined();
 
-		await wrapper.unmount();
-		finishCreate?.({
+		wrapper.unmount();
+		resolveCreate({
 			destroy,
 			replaceBody: async() => {},
 			getMarkdown: () => '',
@@ -202,17 +210,14 @@ date: 2026-08-21
 	});
 
 	it('destroys a Crepe instance that finishes mounting after source mode is enabled', async() => {
-		let finishCreate: ((editor: MarkdownVisualEditor) => void) | undefined;
+		const { createVisualEditor, resolveCreate } = createDeferredVisualEditor();
 		const destroy = vi.fn(async() => {});
-		const createVisualEditor: CreateMarkdownVisualEditor = () => new Promise((resolve) => {
-			finishCreate = resolve;
-		});
 		const wrapper = mountEditor(releaseNotes, createVisualEditor);
 		await flushPromises();
 
 		await wrapper.get('button').trigger('click');
 		await flushPromises();
-		finishCreate?.({
+		resolveCreate({
 			destroy,
 			replaceBody: async() => {},
 			getMarkdown: () => '## late mount\n',
