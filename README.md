@@ -58,8 +58,17 @@ Open the Vite URL. The bundled `workspace/` sample loads immediately. Typst prev
 corepack pnpm check
 corepack pnpm build
 corepack pnpm check:bundle
-corepack pnpm provision   # writes deploy/SCHEMA.md + SECURITY_ROLES.md
+corepack pnpm provision   # writes deploy/SCHEMA.md, SECURITY_ROLES.md, SOLUTION.md
 ```
+
+## Two hosts
+
+| Host                                      | Use when                                                                | Git I/O                                     | Recents                                                  | Tokens                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Standalone** (`pnpm dev`, GitLab Pages) | Inner loop, public repos, GitLab that already sends CORS                | Browser `fetch` + PAT                       | `localStorage` in this browser                           | `sessionStorage` per GitLab origin                               |
+| **Code App** (Power Apps)                 | Private / self-hosted GitLab, Entra sign-in, recents on another machine | Custom connector (no GitLab in the browser) | Dataverse user-owned rows + this browser’s dirty overlay | Per-user Power Platform connection. Never in the UI or share URL |
+
+GitLab Pages is a good static host for people without Premium licenses. It does **not** make `/api/v4` same-origin and does not inherit GitLab project ACLs. The Code App is the path through CORS: Microsoft proxies GitLab, tokens stay in connections, and Save still fails closed on 403/404.
 
 ### Power Apps Code App (hosted)
 
@@ -73,9 +82,13 @@ pnpm power:run     # POWER_APPS=1 — plugin sets base ./ and prints the play UR
 pnpm power:push    # POWER_APPS=1 pnpm build && pa app push
 ```
 
-Do not set `POWER_APPS=1` on the Pages job. The plugin throws if `power.config.json` is missing and would override the Pages subdirectory base.
+Do not set `POWER_APPS=1` on the Pages job. The plugin throws if `power.config.json` is missing and would override the Pages subdirectory base. If Code Apps CSP blocks dynamic `import()` of Typst/Blockly/Milkdown chunks, use `pnpm power:push:csp` (`POWER_APPS_COLLAPSE_ENGINES=1`). WASM still stays out of the eager shell.
 
 Hosted recents use a user-owned Dataverse table (`tds_workspacerecent`). Until `pa app add data-source --connector dataverse --table tds_workspacerecent` generates `src/generated/services/WorkspaceRecentService.ts`, the hosted list is empty and the connect dialog opens. Dirty drafts stay in this browser’s `localStorage`.
+
+Hosted GitLab I/O uses the custom connector, not a PAT in the UI. After `pa app add data-source` for the GitLab connector, set `VITE_GITLAB_CONNECTOR_HOST` (or register extra origins in `src/config/gitlab-connector-bindings.ts`). GitHub remotes remain standalone-only.
+
+Operator runbook (enable Code Apps, DLP, CSP, per-user connections, share, unmanaged pack): [`deploy/README.md`](./deploy/README.md).
 
 ## Who it is for
 
@@ -108,14 +121,16 @@ Writes update dirty files on the connected branch (GitHub Contents API, or GitLa
 
 ### Hosted GitLab
 
-Enter the instance origin (`https://gitlab.com` or `https://gitlab.example.com`) and the full project path, including subgroups (`group/sub/project`). The studio calls `{origin}/api/v4` from the browser.
+Enter the instance origin (`https://gitlab.com` or `https://gitlab.example.com`) and the full project path, including subgroups (`group/sub/project`).
 
-GitLab.com usually allows that CORS request. Self-hosted instances often do not. Either:
+**Standalone** (`pnpm dev`, GitLab Pages): the studio calls `{origin}/api/v4` from the browser. GitLab.com usually allows that CORS request. Self-hosted instances often do not. Either:
 
 1. Allow this app's origin in the GitLab CORS configuration, or
 2. Put `/api/v4` behind a same-origin reverse proxy and set `VITE_GITLAB_API_BASE_URL` (see `.env.example`).
 
 A personal access token with `read_repository` and `write_repository` (or `api`) is enough. **Each GitLab instance has its own token** in this browser session; hopping from gitlab.com to a self-hosted host does not overwrite the other token.
+
+**Code App:** the browser does not call GitLab. Generated connector services proxy through Power Platform. Tokens stay in per-origin connections. The connect dialog hides PAT fields and reports whether a connection exists for the current host.
 
 ### GitLab Pages
 
@@ -129,11 +144,16 @@ Unpublished Markdown and Typst-rule edits are stored in `localStorage` in this b
 
 ## Path to a usable hosted studio
 
-The current app is a working local/Pages editor. Access-controlled GitLab still fails in the browser when the instance does not send CORS headers. The plan to host this UI as a Power Platform Code App (per-user GitLab connector + Dataverse recents, Typst still in-browser, **several GitLab instances**) is in [`docs/usable-code-app-plan.md`](./docs/usable-code-app-plan.md).
+Phases 1–6 are in this repo. Access-controlled GitLab still needs a Power Platform environment (CSP + custom connector + per-user connections). Plan: [`docs/usable-code-app-plan.md`](./docs/usable-code-app-plan.md).
 
 Editor correctness, atomic Save, chrome, and tests are sequenced in [`docs/studio-hardening-plan.md`](./docs/studio-hardening-plan.md). Do that work in the listed PR order; the visual Markdown editor currently rewrites YAML frontmatter, so W1 comes first.
 
-Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md). Connector definition: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/). Code App packaging: copy `power.config.example.json` → `power.config.json` (or `pnpm power:init`), then `pnpm power:run` / `pnpm power:push`. Dataverse recents schema: [`deploy/SCHEMA.md`](./deploy/SCHEMA.md). Maker notes: [`deploy/README.md`](./deploy/README.md).
+- Phase 0 tenant spike: [`deploy/PHASE0.md`](./deploy/PHASE0.md)
+- CSP paste: [`deploy/CSP.md`](./deploy/CSP.md)
+- Connector: [`deploy/connectors/gitlab-repository/`](./deploy/connectors/gitlab-repository/)
+- Recents schema: [`deploy/SCHEMA.md`](./deploy/SCHEMA.md)
+- Unmanaged pack recipe: [`deploy/SOLUTION.md`](./deploy/SOLUTION.md)
+- Operator runbook: [`deploy/README.md`](./deploy/README.md)
 
 ## Related tools
 

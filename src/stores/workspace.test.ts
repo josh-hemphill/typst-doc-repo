@@ -199,18 +199,93 @@ describe('workspace store remotes', () => {
 		expect(store.activePath).toBe('typst/rules.blocks.json');
 	});
 
-	it('opens the Dataverse last file when this browser has no local copy', async() => {
+	it('throws hosted GitHub and missing-connector errors before calling loaders', async() => {
+		const store = useWorkspaceStore();
+		store.enableHostedGitlab([]);
+		await expect(store.loadGithub({
+			owner: 'acme',
+			repo: 'handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		})).rejects.toThrow(/not available in the Code App/);
+		expect(mockedLoadGithub).not.toHaveBeenCalled();
+
+		await expect(store.loadGitlab({
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		})).rejects.toThrow(/not connected for gitlab.example.com/);
+		expect(mockedLoadGitlab).not.toHaveBeenCalled();
+	});
+
+	it('shows a cached dirty draft when hosted GitHub is unavailable', async() => {
+		const handbook = { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' };
 		mockedLoadGithub.mockResolvedValueOnce(githubLoaded('handbook', '# Remote'));
 		const store = useWorkspaceStore();
-		await store.openRecent({
-			title: 'handbook',
-			source: {
-				kind: 'github',
-				github: { owner: 'acme', repo: 'handbook', ref: 'main', rootPath: 'workspace' },
+		await store.loadGithub(handbook);
+		store.updateFile('docs/a.md', '# Dirty GitHub draft');
+		store.persistLocalWorkspace();
+		await store.loadSample();
+		expect(store.files['docs/a.md']?.content).not.toBe('# Dirty GitHub draft');
+
+		store.enableHostedGitlab([]);
+		await store.loadGithub(handbook);
+
+		expect(mockedLoadGithub).toHaveBeenCalledTimes(1);
+		expect(store.files['docs/a.md']?.content).toBe('# Dirty GitHub draft');
+		expect(store.dirtyPaths).toEqual(['docs/a.md']);
+		expect(store.loadError).toMatch(/not available in the Code App/);
+		expect(store.loadError).toMatch(/Showing your local copy/);
+	});
+
+	it('shows a cached dirty draft when the GitLab connector is missing', async() => {
+		const gitlab = {
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		};
+		mockedLoadGitlab.mockResolvedValueOnce(gitlabLoaded('# Remote'));
+		const store = useWorkspaceStore();
+		await store.loadGitlab(gitlab, 'glpat-old');
+		store.updateFile('docs/a.md', '# Dirty GitLab draft');
+		store.persistLocalWorkspace();
+		await store.loadSample();
+		expect(store.files['docs/a.md']?.content).not.toBe('# Dirty GitLab draft');
+
+		store.enableHostedGitlab([]);
+		await store.loadGitlab(gitlab);
+
+		expect(mockedLoadGitlab).toHaveBeenCalledTimes(1);
+		expect(store.files['docs/a.md']?.content).toBe('# Dirty GitLab draft');
+		expect(store.dirtyPaths).toEqual(['docs/a.md']);
+		expect(store.loadError).toMatch(/not connected for gitlab.example.com/);
+		expect(store.loadError).toMatch(/Showing your local copy/);
+	});
+
+	it('does not remember a GitLab PAT when hosted connectors are enabled', async() => {
+		mockedLoadGitlab.mockResolvedValue(gitlabLoaded('# Remote'));
+		const store = useWorkspaceStore();
+		store.enableHostedGitlab([{
+			originHost: 'gitlab.example.com',
+			client: {
+				ListTree: vi.fn(),
+				GetFile: vi.fn(),
+				PutFile: vi.fn(),
+				PostFile: vi.fn(),
 			},
-			lastFilePath: 'typst/rules.blocks.json',
-			lastOpenedAt: 1,
-		});
-		expect(store.activePath).toBe('typst/rules.blocks.json');
+		}]);
+		await store.loadGitlab({
+			origin: 'https://gitlab.example.com',
+			projectPath: 'pub/handbook',
+			ref: 'main',
+			rootPath: 'workspace',
+		}, 'glpat-secret');
+		expect(store.gitlabTokenFor('https://gitlab.example.com')).toBe('');
+		expect(sessionStorage.getItem(GITLAB_TOKENS_STORAGE_KEY)).toBeNull();
+		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(true);
+		store.refreshGitlabConnectors([]);
+		expect(store.hasGitlabConnector('https://gitlab.example.com')).toBe(false);
 	});
 });

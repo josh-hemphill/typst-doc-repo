@@ -2,6 +2,8 @@
 
 This is the implementation plan for every defect and UX gap found in the persona/workflow analysis, UI review, code review, and desktop walkthrough. It is the companion to [`usable-code-app-plan.md`](./usable-code-app-plan.md), which remains the hosted GitLab/Code Apps transport plan. This document owns **editor correctness, publish safety, chrome, tests, and how those land with the hosted path**.
 
+**Status vs `main` (after merge):** W1–W5, most of W3 (atomic `writeCommit`), and W8 remain open. Hosted GitLab transport (`src/adapters/remote-factory.ts`, `src/adapters/gitlab-connector.ts`) and hiding PAT fields in the Code App **already landed on `main`**. W6 and W7 below still describe that work as future; they need a follow-up rewrite against the current tree (connection-status copy, validation, `CreateCommit`, Dataverse `getAll`, boot-from-cache). Do not implement those sections as written.
+
 **Definition of done:** a writer can edit Markdown without losing frontmatter, a publisher can change Typst rules without silent fallback, Save is one atomic commit with a review step, private GitLab works in hosted mode, and the high-risk flows have automated tests.
 
 ## Scope

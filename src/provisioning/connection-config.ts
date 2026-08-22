@@ -53,26 +53,38 @@ export const DEFAULT_CONNECTION_CONFIG: ConnectionConfig = {
 };
 
 /**
- * Loads `deploy/connections.json`, filling publisher/solution defaults when omitted.
+ * Loads `deploy/connections.json`, then `connections.example.json`, then defaults.
  */
 export async function loadConnectionConfig(
 	repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../..'),
 ): Promise<ConnectionConfig> {
-	const path = join(repoRoot, 'deploy', 'connections.json');
+	const explicit = join(repoRoot, 'deploy', 'connections.json');
+	const example = join(repoRoot, 'deploy', 'connections.example.json');
+	return mergeConnectionFile(explicit, example);
+}
+
+async function mergeConnectionFile(explicitPath: string, examplePath: string): Promise<ConnectionConfig> {
+	const parsed = await readJsonIfPresent(explicitPath) ?? await readJsonIfPresent(examplePath);
+	if (!parsed) {
+		return DEFAULT_CONNECTION_CONFIG;
+	}
+	return {
+		...DEFAULT_CONNECTION_CONFIG,
+		...parsed,
+		publisher: { ...DEFAULT_CONNECTION_CONFIG.publisher, ...parsed.publisher },
+		solution: { ...DEFAULT_CONNECTION_CONFIG.solution, ...parsed.solution },
+		dataverse: { ...DEFAULT_CONNECTION_CONFIG.dataverse, ...parsed.dataverse },
+		gitlabInstances: parsed.gitlabInstances ?? DEFAULT_CONNECTION_CONFIG.gitlabInstances,
+	};
+}
+
+async function readJsonIfPresent(path: string): Promise<Partial<ConnectionConfig> | undefined> {
 	try {
-		const parsed = JSON.parse(await readFile(path, 'utf8')) as Partial<ConnectionConfig>;
-		return {
-			...DEFAULT_CONNECTION_CONFIG,
-			...parsed,
-			publisher: { ...DEFAULT_CONNECTION_CONFIG.publisher, ...parsed.publisher },
-			solution: { ...DEFAULT_CONNECTION_CONFIG.solution, ...parsed.solution },
-			dataverse: { ...DEFAULT_CONNECTION_CONFIG.dataverse, ...parsed.dataverse },
-			gitlabInstances: parsed.gitlabInstances ?? DEFAULT_CONNECTION_CONFIG.gitlabInstances,
-		};
+		return JSON.parse(await readFile(path, 'utf8')) as Partial<ConnectionConfig>;
 	}
 	catch(error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-			return DEFAULT_CONNECTION_CONFIG;
+			return undefined;
 		}
 		throw error;
 	}
