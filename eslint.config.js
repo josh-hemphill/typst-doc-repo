@@ -82,6 +82,7 @@ export default antfu(
 			'.cursor/**',
 			'workspace/**',
 			'src/generated/**',
+			'docs/studio-hardening-plan.md',
 		],
 	},
 	{

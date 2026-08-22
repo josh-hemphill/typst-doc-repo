@@ -52,3 +52,14 @@ body {
 .crepe .ProseMirror {
 	min-height: 360px;
 }
+
+.markdown-frontmatter {
+	display: grid;
+	gap: 0.75rem;
+}
+
+@media (min-width: 960px) {
+	.markdown-frontmatter {
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
+	}
+}
