@@ -23,16 +23,19 @@
 		"power:run": "POWER_APPS=1 pa app run",
 		"power:push": "POWER_APPS=1 pnpm build && pa app push",
 		"power:push:csp": "POWER_APPS=1 POWER_APPS_COLLAPSE_ENGINES=1 pnpm build && pa app push",
-		"provision": "node --experimental-strip-types scripts/provision.ts"
+		"provision": "node --experimental-strip-types scripts/provision.ts",
+		"vendor:typst-packages": "node --experimental-strip-types scripts/vendor-typst-packages.ts",
+		"sync:typst-packages": "node --experimental-strip-types scripts/vendor-typst-packages.ts",
+		"spike:typst-packages": "node --experimental-strip-types scripts/spike-typst-packages.ts"
 	},
 	"dependencies": {
 		"@mdi/js": "^7.4.47",
 		"@microsoft/power-apps": "^1.3.0",
 		"@milkdown/crepe": "^7.20.0",
 		"@milkdown/vue": "^7.20.0",
-		"@myriaddreamin/typst-ts-renderer": "^0.7.0",
-		"@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
-		"@myriaddreamin/typst.ts": "^0.7.0",
+		"@myriaddreamin/typst-ts-renderer": "0.8.0-rc3",
+		"@myriaddreamin/typst-ts-web-compiler": "0.8.0-rc3",
+		"@myriaddreamin/typst.ts": "0.8.0-rc3",
 		"blockly": "^13.2.0",
 		"marked": "^17.0.0",
 		"pinia": "^4.0.2",

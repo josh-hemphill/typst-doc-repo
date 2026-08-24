@@ -35,6 +35,9 @@ jobs:
       - name: Test with coverage
         run: pnpm test:coverage
 
+      - name: Typst 0.15 package spike
+        run: pnpm spike:typst-packages
+
       - name: Build
         run: pnpm build
 

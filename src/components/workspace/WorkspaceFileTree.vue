@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { isVendoredTypstPackagePath } from '@/domain/typst-packages.ts';
 import { getWorkspaceFileKind } from '@/domain/workspace-model.ts';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 const workspace = useWorkspaceStore();
 
 const items = computed(() => workspace.fileList.filter((file) => {
+	if (isVendoredTypstPackagePath(file.path)) {
+		return false;
+	}
 	const kind = getWorkspaceFileKind(file.path);
 	return kind !== 'other' || file.path === 'workspace.json';
 }));

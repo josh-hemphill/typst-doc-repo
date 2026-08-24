@@ -19,6 +19,9 @@
 		"src/engines/typst/typst.worker.ts",
 		"src/engines/typst/typst-runtime.ts",
 		"src/engines/typst/typst-protocol.ts",
+		"src/engines/typst/load-vendored-packages.ts",
+		"src/engines/typst/memory-package-registry.ts",
+		"src/domain/typst-packages.ts",
 		"src/engines/typst/wasm-url.d.ts",
 		"src/engines/typst/worker-env.d.ts"
 	]

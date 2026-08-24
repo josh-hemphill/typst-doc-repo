@@ -58,6 +58,7 @@ export default defineConfig({
 			reporter: ['text', 'json-summary'],
 			include: [
 				'src/domain/**/*.ts',
+				'src/engines/typst/memory-package-registry.ts',
 				'src/adapters/github-api.ts',
 				'src/adapters/gitlab-api.ts',
 				'src/adapters/http.ts',

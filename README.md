@@ -30,6 +30,15 @@ The shell (Vuetify, file tree, Pinia) is the only eager bundle.
 
 Markdown and Blockly are never mounted together. Preview talks to the worker over `postMessage` and drops stale compiles.
 
+The browser compiler is `@myriaddreamin/typst.ts` **0.8.0-rc3** (Typst **0.15**). Preview and PDF never fetch the Typst Universe. Allowlisted packages are dual-vendored:
+
+```text
+public/typst-packages/preview/<name>/<version>/     studio (CSP-safe static assets)
+workspace/typst/packages/preview/<name>/<version>/  sample docs repo (`typst compile --package-path typst/packages`)
+```
+
+Pins live in `src/domain/typst-packages.ts`. Refresh both trees with `pnpm vendor:typst-packages`. A workspace that lists different versions fails closed.
+
 Compile pipeline (pure TypeScript, unit-tested without WASM):
 
 ```text
@@ -40,7 +49,7 @@ Markdown + frontmatter  +  TypstRuleProgram (Blockly IR)
                      |
               Typst source
                      |
-            worker svg / pdf
+            worker svg / pdf  (+ vendored @preview packages)
 ```
 
 `include-markdown` in the block program is the insertion point for the converted Markdown body. Page size, fonts, numbering, cover, outline, headers, and extra `#let` data live in the visual program so published output stays deterministic.
@@ -56,6 +65,7 @@ Open the Vite URL. The bundled `workspace/` sample loads immediately. Typst prev
 
 ```bash
 corepack pnpm check
+corepack pnpm spike:typst-packages
 corepack pnpm build
 corepack pnpm check:bundle
 corepack pnpm provision   # writes deploy/SCHEMA.md, SECURITY_ROLES.md, SOLUTION.md

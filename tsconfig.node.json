@@ -20,6 +20,8 @@
 		"scripts/**/*.ts",
 		"scripts/**/*.mjs",
 		"src/provisioning/**/*.ts",
-		"src/config/engine-chunks.ts"
+		"src/config/engine-chunks.ts",
+		"src/domain/typst-packages.ts",
+		"src/engines/typst/memory-package-registry.ts"
 	]
 }

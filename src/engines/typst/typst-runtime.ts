@@ -1,28 +1,38 @@
 import type { TypstCompileFormat, TypstWorkerResponse } from './typst-protocol.ts';
+import { $typst, MemoryAccessModel } from '@myriaddreamin/typst.ts';
+import { TypstSnippet as TypstSnippetHost } from '@myriaddreamin/typst.ts/contrib/snippet';
+import { loadStudioVendoredPackages } from './load-vendored-packages.ts';
+import { createMemoryPackageRegistry } from './memory-package-registry.ts';
 
 export interface TypstSnippet {
-	setCompilerInitOptions: (options: { getModule: () => string }) => void;
-	setRendererInitOptions: (options: { getModule: () => string }) => void;
+	setCompilerInitOptions: (options: { getModule: () => string | Uint8Array | Promise<string | Uint8Array> }) => void;
+	setRendererInitOptions: (options: { getModule: () => string | Uint8Array | Promise<string | Uint8Array> }) => void;
 	svg: (input: { mainContent: string }) => Promise<string>;
-	pdf: (input: { mainContent: string }) => Promise<Uint8Array>;
+	pdf: (input: { mainContent: string }) => Promise<Uint8Array | undefined>;
 }
 
 /**
- * Loads the Typst compiler and renderer WASM (worker or main thread).
+ * Loads the Typst 0.15 compiler/renderer WASM and the dual-vendored package tree.
  */
 export async function loadTypstSnippet(): Promise<TypstSnippet> {
-	const [{ $typst }, compilerWasm, rendererWasm] = await Promise.all([
-		import('@myriaddreamin/typst.ts'),
+	const [compilerWasm, rendererWasm, packages] = await Promise.all([
 		import('@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm?url'),
 		import('@myriaddreamin/typst-ts-renderer/pkg/typst_ts_renderer_bg.wasm?url'),
+		loadStudioVendoredPackages(),
 	]);
+	const accessModel = new MemoryAccessModel();
+	const registry = createMemoryPackageRegistry(packages, accessModel);
+	$typst.use(
+		TypstSnippetHost.withAccessModel(accessModel),
+		TypstSnippetHost.withPackageRegistry(registry),
+	);
 	$typst.setCompilerInitOptions({
 		getModule: () => compilerWasm.default,
 	});
 	$typst.setRendererInitOptions({
 		getModule: () => rendererWasm.default,
 	});
-	return $typst as TypstSnippet;
+	return $typst;
 }
 
 /**
